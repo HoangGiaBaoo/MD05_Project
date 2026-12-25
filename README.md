@@ -1,0 +1,77 @@
+# Hệ thống quản lý bệnh viện
+
+Đồ án DevOps (MD05): ứng dụng microservices mô phỏng việc đặt lịch khám, ghi kết quả khám và lập hóa đơn. Phần chính là quy trình
+từ mã nguồn → kiểm thử → đóng gói → triển khai → giám sát → xử lý sự cố.
+
+> Toàn bộ dữ liệu là giả lập. Không nhập thông tin sức khỏe hay thông tin cá nhân của người thật.
+
+**Công nghệ**: Java 21, Spring Boot 4.2, Spring Cloud Gateway · React, Vite · PostgreSQL (mỗi service một database) · Kafka ·
+Docker Compose · GitHub Actions, Trivy, GHCR · Prometheus, Grafana · Elasticsearch, Fluent Bit, Kibana.
+
+## Đang có gì
+
+| Phần | Trạng thái |
+|---|---|
+| `web`, `api-gateway`, `identity-service`, `common-lib` | Chạy được: đăng ký, đăng nhập, quản lý tài khoản |
+| patient, doctor, appointment, examination, billing, notification | Đã thiết kế, chưa viết |
+| CI/CD, giám sát, log tập trung | Đã thiết kế, chưa bật |
+
+Kế hoạch và tiến độ: [docs/04-ke-hoach.md](docs/04-ke-hoach.md), [docs/TIEN-DO.md](docs/TIEN-DO.md).
+
+## Chạy trên máy
+
+Cần JDK 21, Node 22, Docker Desktop. Trên Windows chạy các lệnh dưới đây trong Git Bash.
+
+```bash
+bash scripts/tao-env.sh                   # tạo .env với mật khẩu ngẫu nhiên, chỉ làm một lần
+docker compose up -d                      # PostgreSQL (cổng 5433) và Kafka (9092)
+./gradlew :identity-service:bootRun       # mỗi service một cửa sổ terminal, hoặc bấm Run trong IntelliJ
+./gradlew :api-gateway:bootRun
+cd web && npm install && npm run dev      # http://localhost:5173
+```
+
+Tài khoản có sẵn, mật khẩu chung là giá trị `DEMO_PASSWORD` trong `.env`:
+
+| Email | Vai trò |
+|---|---|
+| `admin@example.com` | Quản trị |
+| `letan@example.com` | Lễ tân |
+| `bacsi01@example.com`, `bacsi02@example.com` | Bác sĩ |
+| `benhnhan01@example.com`, `benhnhan02@example.com` | Bệnh nhân |
+
+**IntelliJ**: mở thư mục gốc, chọn JDK 21 cho cả Project SDK và Gradle JVM. Service tự đọc `.env`, không cần khai biến môi trường.
+
+## Kiểm thử
+
+```bash
+./gradlew checkstyleMain test             # unit test
+./gradlew integrationTest                 # PostgreSQL và Kafka thật trong container, cần Docker đang chạy
+cd web && npm run build                   # kiểm kiểu TypeScript và build
+```
+
+## Chạy cả hệ thống bằng container
+
+```bash
+for s in identity-service api-gateway; do docker build --build-arg SERVICE=$s -t ghcr.io/hoanggiabaoo/hospital-$s:dev .; done
+docker build -t ghcr.io/hoanggiabaoo/hospital-web:dev web
+IMAGE_TAG=dev WEB_PORT=8088 docker compose --env-file .env -f deploy/docker-compose.yml up -d --wait    # http://localhost:8088
+```
+
+## Khi gặp lỗi
+
+| Hiện tượng | Cách xử lý |
+|---|---|
+| `Could not resolve placeholder 'JWT_SECRET'` | Chưa có `.env`: chạy `bash scripts/tao-env.sh` |
+| `password authentication failed for user "identity"` | Database được tạo với mật khẩu cũ. Xóa dữ liệu dev rồi tạo lại: `docker compose down -v && docker compose up -d` |
+| Web báo *Chức năng này tạm thời gián đoạn* | Service phía sau chưa chạy hoặc đang khởi động |
+| Có mã truy vết trong thông báo lỗi | Tìm mã đó trong log của gateway và service, nó xuất hiện ở mọi nơi request đi qua |
+
+## Tài liệu
+
+[Yêu cầu và quyết định](docs/00-yeu-cau.md) · [Nghiệp vụ](docs/01-nghiep-vu.md) · [Kiến trúc](docs/02-kien-truc.md) ·
+[DevOps](docs/03-devops.md)
+
+## Quy ước Git
+
+Nhánh `feat/…`, `fix/…`, `ci/…`, `docs/…` từ `main`; vào `main` bằng Pull Request, merge kiểu squash. Commit theo Conventional Commits,
+ví dụ `feat(identity): lock account after repeated failed logins`.

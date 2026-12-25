@@ -53,12 +53,12 @@ Chức năng ứng dụng chỉ 10 điểm ⇒ **làm gọn nghiệp vụ, dồn
 | QĐ1 | **PostgreSQL**, một container, **mỗi service một database và một user riêng** | Đúng đề cương. Tách user để service này không đọc được DB service kia, kể cả khi cấu hình nhầm |
 | QĐ2 | **Gradle** multi-project (Groovy DSL), Java 21 | Đề cương ghi Gradle |
 | QĐ3 | **Monorepo** | Một người làm; một PR sửa được cả nơi phát và nơi nhận event; một commit SHA là một phiên bản của cả hệ thống nên rollback đơn giản |
-| QĐ4 | **RabbitMQ**, không Kafka | Lượng event nhỏ, cần định tuyến và dead-letter, không cần đọc lại log event; tốn ít RAM hơn |
-| QĐ5 | **Spring Cloud Gateway**, không thêm Nginx | Đề cương cho chọn một. Cần xử lý JWT và Correlation ID tại cửa vào |
+| QĐ4 | **Kafka** (KRaft một node, không ZooKeeper) cho event | Đề cương cho chọn RabbitMQ hoặc Kafka. Kafka giữ event nhiều ngày: service mới hoặc vừa sống lại đọc tiếp từ chỗ dở; event của cùng một lịch hẹn luôn tới đúng thứ tự. Đánh đổi: tốn RAM hơn RabbitMQ |
+| QĐ5 | **Spring Cloud Gateway** là cửa vào của API; Nginx chỉ phục vụ file web và chuyển `/api` vào gateway | JWT, Correlation ID và định tuyến theo service nằm ở một chỗ có test, không nằm trong file cấu hình Nginx |
 | QĐ6 | Thêm **identity-service** (đăng nhập, cấp JWT) ngoài 6 service của đề cương | Đề cương yêu cầu phân quyền đúng nhưng không giao việc cấp token cho service nào |
 | QĐ7 | **Không** Eureka, **không** Config Server | Docker Compose đã có DNS theo tên service, cấu hình đi qua biến môi trường. Bớt 2 JVM và 2 điểm chết |
 | QĐ8 | Bốn vai trò: `PATIENT`, `DOCTOR`, `RECEPTIONIST`, `ADMIN` | Đề cương không liệt kê vai trò; đây là số tối thiểu đủ cho luồng mục 4 |
-| QĐ9 | Không làm giao diện web riêng; dùng Swagger UI + Postman | Đề tài backend, thang điểm không có mục giao diện |
+| QĐ9 | **Có giao diện web** (React + Vite) cho cả bốn vai trò, làm dần theo từng service | Demo luồng nghiệp vụ dễ theo dõi. Giữ đơn giản: thang điểm không có mục giao diện |
 | QĐ10 | Cảnh báo bằng Prometheus rules + Alertmanager | Quy tắc cảnh báo nằm trong git, soát được qua PR |
 
 ## 5. Ngoài phạm vi
@@ -70,6 +70,6 @@ mọi mục bắt buộc đã xong. Không làm: thanh toán thật, bảo hiể
 
 | # | Câu hỏi | Mặc định đang dùng |
 |---|---|---|
-| 1 | Thêm identity-service có được tính là đúng phân rã không? | Có, ghi rõ là service hỗ trợ |
-| 2 | Có bắt buộc giao diện web không? | Không (QĐ9) |
-| 3 | Làm cá nhân hay nhóm? PR cần người khác duyệt không? | Cá nhân; tự soát rồi merge khi CI xanh |
+| 1 | Hạn nộp và ngày bảo vệ? | Chưa có, đang chia theo giai đoạn |
+
+Đã chốt ngày 25/12/2026: đồ án **cá nhân** (tự soát rồi merge khi CI xanh) · có identity-service · có giao diện web · dùng Kafka.
