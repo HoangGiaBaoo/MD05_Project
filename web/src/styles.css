@@ -1,0 +1,112 @@
+:root {
+  --ink: #16292b;
+  --ink-soft: #566b6d;
+  --line: #d5dfdf;
+  --surface: #ffffff;
+  --ground: #f1f5f4;
+  --brand: #0b5c5e;
+  --brand-dark: #084446;
+  --ok: #1d6b3c;
+  --danger: #a3271f;
+  --danger-ground: #fbecea;
+  --radius: 6px;
+  color: var(--ink);
+  background: var(--ground);
+  font: 16px/1.5 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+}
+
+* { box-sizing: border-box; }
+body, h1, h2, p, dl, dd { margin: 0; }
+h1 { font-size: 1.625rem; line-height: 1.25; font-weight: 650; }
+h2 { font-size: 1.25rem; font-weight: 650; }
+a { color: var(--brand); }
+:focus-visible { outline: 3px solid #e0a526; outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.page-loading { padding: 3rem; text-align: center; color: var(--ink-soft); }
+
+/* Khung trang */
+.shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
+.sidebar { display: flex; flex-direction: column; gap: 1.5rem; padding: 1.25rem 0.75rem; background: var(--brand-dark); color: #fff; }
+.brand { display: flex; align-items: center; gap: 0.625rem; font-weight: 650; }
+.sidebar .brand { padding: 0 0.5rem; }
+.sidebar nav { display: grid; gap: 2px; }
+.sidebar nav a { padding: 0.5rem 0.75rem; border-radius: var(--radius); color: #d7e6e6; text-decoration: none; }
+.sidebar nav a:hover { background: rgb(255 255 255 / 8%); }
+.sidebar nav a.active { background: rgb(255 255 255 / 16%); color: #fff; font-weight: 600; }
+.account { margin-top: auto; padding: 0 0.5rem; }
+.account-name { font-weight: 600; overflow-wrap: anywhere; }
+.account-role { margin-bottom: 0.75rem; color: #b9d0d0; font-size: 0.875rem; }
+.sidebar .button-quiet { border-color: rgb(255 255 255 / 35%); background: none; color: #fff; }
+.sidebar .button-quiet:hover { background: rgb(255 255 255 / 12%); }
+.content { padding: 2rem clamp(1rem, 4vw, 3rem); max-width: 1120px; }
+.page-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
+
+/* Nút và ô nhập */
+button { font: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.6; }
+.button { padding: 0.5rem 1.125rem; border: 1px solid var(--brand); border-radius: var(--radius); background: var(--brand); color: #fff; font-weight: 600; }
+.button:hover:not(:disabled) { background: var(--brand-dark); }
+.button-quiet { padding: 0.375rem 0.875rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
+.button-quiet:hover:not(:disabled) { border-color: var(--ink-soft); }
+form { display: grid; gap: 1rem; }
+.field { display: grid; gap: 0.25rem; }
+.field label { font-weight: 600; font-size: 0.9375rem; }
+.field input, .field select {
+  width: 100%; padding: 0.5rem 0.75rem; border: 1px solid #9fb1b2; border-radius: var(--radius);
+  background: var(--surface); color: inherit; font: inherit;
+}
+.field [aria-invalid='true'] { border-color: var(--danger); }
+.field-hint { color: var(--ink-soft); font-size: 0.875rem; }
+.field-error { color: var(--danger); font-size: 0.875rem; }
+
+/* Thông báo */
+.notice { margin-bottom: 1rem; padding: 0.75rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.notice-error { border-color: #e2b4af; background: var(--danger-ground); color: #7c1b15; }
+.notice-success { border-color: #b5d6c1; background: #ecf6ef; color: #164f2d; }
+.trace { margin-top: 0.25rem; font-size: 0.875rem; overflow-wrap: anywhere; }
+
+/* Đăng nhập, đăng ký */
+.auth { display: grid; align-content: center; justify-items: center; gap: 1rem; min-height: 100vh; padding: 1.5rem 1rem; }
+.auth-card { width: min(100%, 400px); padding: 2rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.auth-card .brand { margin-bottom: 1.5rem; color: var(--brand); }
+.auth-card h1 { margin-bottom: 1.25rem; }
+.auth-footer { margin-top: 1.25rem; color: var(--ink-soft); }
+.auth-disclaimer { max-width: 400px; color: var(--ink-soft); font-size: 0.875rem; text-align: center; }
+
+/* Thông tin cá nhân */
+.facts { display: grid; max-width: 640px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.facts div { display: grid; grid-template-columns: 180px 1fr; gap: 1rem; padding: 0.75rem 1rem; }
+.facts div + div { border-top: 1px solid var(--line); }
+.facts dt { color: var(--ink-soft); }
+.facts dd { font-weight: 600; overflow-wrap: anywhere; }
+
+/* Bảng */
+.toolbar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.toolbar .field { min-width: 200px; }
+.count, .empty { color: var(--ink-soft); }
+/* relative: giữ nhãn .sr-only (absolute) nằm trong khung cuộn, không thì chúng kéo giãn cả trang trên điện thoại */
+.table-scroll { position: relative; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 0.625rem 1rem; text-align: left; white-space: nowrap; }
+th { border-bottom: 1px solid var(--line); color: var(--ink-soft); font-size: 0.875rem; font-weight: 600; }
+tbody tr + tr td { border-top: 1px solid #e8eeed; }
+.row-action { text-align: right; }
+.status::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 0.5rem; border-radius: 50%; background: currentColor; }
+.status-active { color: var(--ok); }
+.status-locked { color: var(--danger); }
+.pager { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1rem; }
+
+dialog { width: min(440px, calc(100vw - 2rem)); padding: 1.5rem; border: 0; border-radius: 10px; color: inherit; }
+dialog::backdrop { background: rgb(8 40 42 / 55%); }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 0.5rem; }
+
+@media (max-width: 720px) {
+  .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .sidebar { gap: 0.75rem; padding: 0.75rem 1rem; }
+  .sidebar .brand, .account { padding: 0; }
+  .sidebar nav { display: flex; overflow-x: auto; }
+  .account { display: flex; align-items: center; gap: 0.75rem; margin: 0; }
+  .account-role { margin: 0; }
+  .account button { margin-left: auto; }
+  .facts div { grid-template-columns: 1fr; gap: 0; }
+}
