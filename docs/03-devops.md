@@ -1,0 +1,173 @@
+# DevOps: CI/CD, triển khai, giám sát, log
+
+Kế thừa cách làm đã chạy thật ở CDTH-QLTT (GitHub Actions → GHCR → SSH → `docker compose`, bí mật nằm trên server, không
+lùi phiên bản khi hai lần deploy chồng nhau) và thiết kế lại cho nhiều service: ma trận image, quét Trivy, smoke test,
+**rollback tự động**, tách stack giám sát.
+
+> Đây là thiết kế. File thật được viết ở giai đoạn 1 và 4–6 của `04-ke-hoach.md`; viết xong mục nào thì sửa mục đó cho khớp.
+
+## 1. Tổng quan
+
+```
+nhánh feat/* ─► Pull Request ─┬─ quality           checkstyle + unit test + JaCoCo
+                              ├─ integration-test  Testcontainers: PostgreSQL + RabbitMQ thật
+                              └─ images (ma trận 8 module)  docker build → Trivy     (KHÔNG push)
+                                     │ tất cả xanh mới merge được (branch protection)
+push main ───► như trên ─► images: build → Trivy → push GHCR tag <commit SHA>
+                                     ▼
+                              deploy (environment: production)
+                                SSH → chép deploy/ → deploy.sh <sha>
+                                       ghi nhớ bản đang chạy → pull → up -d --wait → smoke-test.sh
+                                       ├─ đạt   → ghi .release
+                                       └─ hỏng  → quay về bản cũ → smoke test lại → job ĐỎ
+workflow_dispatch rollback.yml (nhập SHA) ─► deploy.sh <sha cũ>
+```
+
+## 2. Source control
+
+Monorepo. `main` được bảo vệ: chỉ vào bằng PR, bắt buộc các check `quality`, `integration-test`, `images` xanh.
+Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh) ghi trong `README.md`.
+
+## 3. CI — `.github/workflows/ci-cd.yml`
+
+| Job | Chạy | Ghi chú |
+|---|---|---|
+| `quality` | `./gradlew checkstyleMain test jacocoTestReport` | Luôn upload báo cáo test + JaCoCo làm artifact (`if: always()`) |
+| `integration-test` | `./gradlew integrationTest` | Runner Ubuntu có sẵn Docker cho Testcontainers; upload báo cáo |
+| `images` | ma trận 8 module: build (`load: true`) → Trivy → push | `needs` hai job trên. Chỉ push khi là `main` |
+| `deploy` | §5 | Chỉ `main`; `concurrency: deploy-production`, `cancel-in-progress: false` |
+
+- `permissions: contents: read` ở đầu file; chỉ job `images` có `packages: write`.
+- **Quét trước khi push, và push đúng image đã quét** (build một lần, không build lại để push).
+- Trivy: `severity: HIGH,CRITICAL`, `ignore-unfixed: true`, `exit-code: 1`; ngoại lệ ghi trong `.trivyignore` kèm lý do và ngày hết hạn. Kết quả lưu artifact.
+- Action của bên thứ ba **ghim theo commit SHA**, không theo tag: tag có thể bị trỏ sang mã khác.
+- Chỉ đổi `docs/**`, `**/*.md` thì không cần deploy. **Không** dùng `paths-ignore` ở `pull_request`: check bắt buộc không
+  chạy thì PR kẹt mãi ở "Expected".
+
+## 4. Image
+
+- Một `Dockerfile` ở gốc, `--build-arg SERVICE=appointment-service`; multi-stage (JDK build → JRE alpine chạy), user không phải root, `HEALTHCHECK`.
+- Tên: `ghcr.io/hoanggiabaoo/hospital-<service>:<commit SHA đủ 40 ký tự>`. **Không đẩy `latest`** ⇒ không ai chạy nhầm được bản không rõ nguồn gốc.
+- Nhãn `org.opencontainers.image.source` để package gắn với repo.
+
+## 5. CD
+
+### Trên server — `~/hospital` của user `deploy`
+
+| File | Nguồn |
+|---|---|
+| `docker-compose.yml`, `docker-compose.observability.yml`, `deploy.sh`, `smoke-test.sh`, thư mục cấu hình | CI chép từ `deploy/` mỗi lần — sửa trong repo, không sửa trên server |
+| `.env` | Sinh **trên server**, quyền 600, không có trong repo hay GitHub: mật khẩu từng DB, RabbitMQ, `JWT_SECRET`, Grafana |
+| `.release` | SHA đang chạy tốt gần nhất — chỉ ghi **sau khi** smoke test đạt |
+| `.release-compose.yml` | Bản compose đi cùng `.release`, để lùi được cả khi lỗi nằm trong chính file compose mới |
+| `releases.log` | Nhật ký mỗi lần triển khai và rollback — minh chứng cho kịch bản 6 |
+
+GitHub Secrets chỉ có `DEPLOY_SSH_KEY`; host ở Variables. Khóa host ghi sẵn trong `deploy/known_hosts` (không `ssh-keyscan` lúc chạy).
+Token GHCR là `GITHUB_TOKEN` của lần chạy, đi qua stdin.
+
+### `deploy.sh <sha>` làm gì
+
+1. `flock` để không có hai lần chạy chồng nhau. Đọc `.release` → `PREV`.
+2. `docker compose pull` các image của ta, thử lại 3 lần. Hỏng ở đây ⇒ thoát, **chưa đụng** container nào.
+3. `IMAGE_TAG=<sha> docker compose up -d --wait --wait-timeout 300` — chờ mọi healthcheck `healthy`.
+4. `smoke-test.sh`, đi qua gateway như người dùng: đăng nhập tài khoản demo → danh sách bác sĩ, hồ sơ, lịch hẹn, kết quả khám, hóa đơn,
+   thông báo đều phải 200 (chạm đủ 7 service) → không token phải 401 → `/internal/**`, `/actuator/**` phải 404. **Chỉ đọc**, không để lại dữ liệu rác.
+5. Đạt ⇒ ghi `.release`, dọn image cũ nhưng **giữ 3 bản gần nhất** để rollback không phải tải lại.
+6. Hỏng ở 3 hoặc 4 ⇒ in log service lỗi → chạy lại bước 3–4 với `PREV` → thoát mã 1. Job đỏ dù hệ thống đã sống lại.
+
+Trước khi deploy, workflow so SHA với `.release`: server đang chạy bản mới hơn (là con cháu của commit này) thì bỏ qua.
+
+### Rollback và database
+
+Rollback **chỉ lùi image, không lùi database**. Vì vậy mọi migration phải chạy được với cả bản code trước đó:
+
+| Muốn | Làm |
+|---|---|
+| Thêm cột | Cho phép NULL hoặc có `DEFAULT` |
+| Đổi tên / xóa cột | Hai lần phát hành: bản N thêm cột mới và ghi cả hai; bản N+1 mới bỏ cột cũ |
+| Sửa migration đã merge | Không bao giờ. Thêm `V<n+1>__…` |
+
+Event cũng vậy: chỉ thêm trường, bên nhận bỏ qua trường lạ.
+
+## 6. Docker Compose
+
+Hai stack tách nhau, để deploy ứng dụng không khởi động lại phần giám sát, và phần giám sát còn sống khi ứng dụng chết:
+
+| File | Gồm |
+|---|---|
+| `docker-compose.yml` (gốc repo) | Máy dev: chỉ PostgreSQL + RabbitMQ |
+| `deploy/docker-compose.yml` | postgres, rabbitmq, api-gateway, 7 service |
+| `deploy/docker-compose.observability.yml` | prometheus, alertmanager, grafana, node-exporter, fluent-bit, elasticsearch, kibana |
+
+- **Network**: `edge` (gateway) · `backend` (gateway + service) · `data` (service + postgres + rabbitmq). Gateway không thấy database.
+- **Cổng ra ngoài**: chỉ gateway `80:8080`. Grafana, Kibana, Prometheus, RabbitMQ UI gắn `127.0.0.1:` và xem qua SSH tunnel —
+  cổng Docker publish **đi vòng qua UFW**, nên UFW không cứu được.
+- **Volume**: `postgres-data`, `rabbitmq-data`, `prometheus-data`, `grafana-data`, `es-data`.
+- Mọi service có `restart: unless-stopped`, `healthcheck`, `mem_limit`; `depends_on: condition: service_healthy` với postgres và rabbitmq.
+- Image hạ tầng ghim phiên bản cụ thể, không `latest`.
+- `postgres:18` lưu dữ liệu ở `/var/lib/postgresql` (bản ≤ 17 là `/var/lib/postgresql/data`) — gắn volume sai chỗ là mất dữ liệu khi tạo lại container.
+- `deploy/postgres/init-databases.sh` tạo 7 database + 7 user. Script này **chỉ chạy khi volume còn trống**; thêm service sau này phải tạo database bằng tay.
+
+## 7. Monitoring
+
+| Nguồn | Scrape |
+|---|---|
+| 7 service | `http://<service>:<cổng>/actuator/prometheus` |
+| api-gateway | cổng quản trị `:8090`, không publish |
+| RabbitMQ | `:15692/metrics/per-object` (cần số tin nhắn theo từng queue) |
+| Máy chủ | node-exporter |
+
+- Mỗi service gắn tag `application` = `spring.application.name`.
+- Dashboard nạp tự động từ `deploy/grafana/`: **Tổng quan** (service up/down, request/s, tỷ lệ lỗi 5xx, p95, CPU/RAM máy) và
+  **Theo service** (biến `$application`: JVM heap, GC, thread, HTTP theo URI, pool kết nối DB, circuit breaker).
+- Metric nghiệp vụ: `appointments_booked_total`, `appointments_slot_conflict_total`, `outbox_pending_events`.
+
+| Cảnh báo | Điều kiện |
+|---|---|
+| `ServiceDown` | `up == 0` trong 1 phút |
+| `HighErrorRate` | 5xx > 5% tổng request trong 2 phút |
+| `DeadLetterNotEmpty` | queue `*.dlq` có tin nhắn trong 1 phút |
+| `OutboxStuck` | `outbox_pending_events > 20` trong 2 phút |
+
+Alertmanager gửi về Discord webhook (URL là bí mật, nằm trong `.env`).
+
+## 8. Logging
+
+- Service ghi **JSON ra stdout** bằng structured logging có sẵn của Spring Boot (`logging.structured.format.console: ecs`), không ghi file.
+- Fluent Bit đọc file log của Docker, tách JSON, đẩy vào Elasticsearch chỉ mục `hospital-logs-YYYY.MM.DD`; dòng không phải JSON vẫn giữ nguyên văn.
+- Trường chuẩn: `@timestamp` · `service.name` · `log.level` · `correlationId` · `message`.
+- Correlation ID: gateway sinh → header `X-Correlation-Id` → MDC → Feign header → header message RabbitMQ → MDC bên nhận. Trả lại cho client trong header và thân lỗi.
+- Docker giới hạn log `max-size: 10m`, `max-file: 3`. Chỉ mục giữ 7 ngày.
+- Kibana: data view `hospital-logs-*`; truy vấn mẫu `correlationId : "…"`, `service.name : "billing-service" and log.level : "ERROR"`.
+- **Không log**: token, mật khẩu, nội dung khám, tên, SĐT, email. Chỉ ghi ID.
+
+## 9. Máy chủ — cần chuẩn bị sớm
+
+Ước tính giới hạn bộ nhớ (đo lại sau khi chạy thật rồi sửa số ở đây):
+
+| Nhóm | RAM |
+|---|---|
+| 8 JVM × 384 MB | ~3,0 GB |
+| PostgreSQL + RabbitMQ | ~0,7 GB |
+| Prometheus, Alertmanager, Grafana, node-exporter, Fluent Bit | ~0,7 GB |
+| Elasticsearch (heap 512 MB) + Kibana | ~2,0 GB |
+| **Tổng** | **~6,4 GB** ⇒ cần máy **8 GB RAM**, ≥ 2 vCPU, ≥ 40 GB đĩa, thêm 2 GB swap |
+
+VPS đang dùng cho CDTH-QLTT (1 vCPU / 2 GB) **không đủ**. Lựa chọn:
+1. VPS Ubuntu 8 GB — đúng đề cương nhất, có địa chỉ công khai để demo.
+2. Máy ảo Ubuntu trên máy cá nhân (16 GB) + self-hosted runner đặt trong máy ảo — miễn phí, nhưng máy phải bật khi demo, và
+   **repo công khai mà dùng self-hosted runner thì không được cho chạy với `pull_request`** (người lạ gửi PR là chạy được lệnh trên máy mình).
+
+Máy dev: Docker Desktop đang giới hạn 4 GB (`.wslconfig`). Đủ cho PostgreSQL + RabbitMQ + Testcontainers; muốn chạy thử cả
+hai stack thì tạm nâng lên 8 GB và tắt IntelliJ.
+
+Bảo mật máy chủ: user `deploy`, chỉ SSH key, chặn root, UFW mở 22 và 80.
+
+## 10. Xử lý sự cố
+
+1. Cảnh báo báo service nào → Grafana xem bắt đầu lúc nào, service nào lỗi trước.
+2. Kibana: `service.name` + `log.level: ERROR` quanh thời điểm đó → lấy một `correlationId` → xem cả chuỗi.
+3. `docker compose ps`, `docker compose logs --tail=200 <service>`.
+4. Khôi phục: `docker compose restart <service>`, hoặc workflow `rollback` với SHA trước.
+5. Kiểm lại: smoke test, cảnh báo về *resolved*, DLQ trống, outbox về 0.
+6. Ghi lại vào `docs/su-co/<ngày>-<tên>.md`: dòng thời gian, nguyên nhân, cách phát hiện, cách phòng.

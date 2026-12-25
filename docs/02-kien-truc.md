@@ -1,0 +1,183 @@
+# Kiến trúc
+
+Tham khảo cách chia module, `common-lib`, outbox và `/internal/**` từ project Ride_Hailing_Logistics; đã lược bớt cho
+đúng quy mô đề cương (không Eureka, không Config Server, không Kafka, không Redis — lý do ở `00-yeu-cau.md` §4).
+
+## 1. Sơ đồ
+
+```
+                    Client (Swagger UI / Postman)
+                                │ :80
+                        ┌───────▼────────┐
+                        │  api-gateway   │  định tuyến, kiểm JWT, gắn X-Correlation-Id
+                        └───────┬────────┘
+   ┌───────────┬───────────┬────┴──────┬────────────┬───────────┬────────────┐
+┌──▼─────┐ ┌───▼────┐ ┌────▼───┐ ┌─────▼──────┐ ┌───▼──────┐ ┌──▼─────┐ ┌────▼───────┐
+│identity│ │patient │ │ doctor │◄┤appointment │◄┤examina-  │ │billing │ │notification│   ◄── : REST /internal
+└──┬─────┘ └───┬────┘ └────┬───┘ └─────┬──────┘ │tion      │ └──┬─────┘ └────┬───────┘
+   │           │           │           │        └───┬──────┘    │            │
+   ▼           ▼           ▼           ▼            ▼           ▼            ▼
+ identity_db patient_db doctor_db appointment_db examination_db billing_db notification_db     (một PostgreSQL, 7 database, 7 user)
+
+        mọi service ◄──────── RabbitMQ: topic exchange hospital.events ────────► mọi service
+
+ Prometheus ─scrape─► /actuator/prometheus của từng service, RabbitMQ, node-exporter ──► Grafana, Alertmanager
+ stdout JSON của mọi container ──► Fluent Bit ──► Elasticsearch ──► Kibana
+```
+
+## 2. Module Gradle và service
+
+```
+hospital-management/                (gốc repo = MD05_Project)
+├── settings.gradle  build.gradle   cấu hình chung: Java 21, BOM, test, chất lượng code
+├── common-lib/                     thư viện dùng chung, KHÔNG chạy độc lập
+├── api-gateway/          :8080     Spring Cloud Gateway (WebFlux) — cửa vào duy nhất; actuator ở cổng riêng :8090
+├── identity-service/     :8081     tài khoản, đăng nhập, cấp JWT                 identity_db
+├── patient-service/      :8082     hồ sơ hành chính bệnh nhân                    patient_db
+├── doctor-service/       :8083     bác sĩ, chuyên khoa, ca làm việc              doctor_db
+├── appointment-service/  :8084     khung giờ trống, đặt / đổi / hủy / xác nhận   appointment_db
+├── examination-service/  :8085     kết quả khám mô phỏng                         examination_db
+├── billing-service/      :8086     bảng giá, hóa đơn, thanh toán mô phỏng        billing_db
+├── notification-service/ :8087     thông báo                                     notification_db
+├── Dockerfile                      một file cho mọi module, chọn bằng --build-arg SERVICE=
+├── docker-compose.yml              hạ tầng để chạy trên máy dev
+├── deploy/                         compose cho server, script, cấu hình monitoring và logging
+├── postman/                        collection kiểm luồng chính + ma trận phân quyền
+└── .github/workflows/
+```
+
+Phiên bản đã thử biên dịch cùng nhau ngày 25/12/2026: **Spring Boot 4.2.1 · Spring Cloud 2026.0.1 · springdoc 3.3.1 ·
+Gradle 9.7.1 · Java 21**. Muốn nâng thì nâng Boot và Spring Cloud cùng nhau — mỗi bản Spring Cloud chỉ đi với một dòng Boot.
+
+### Package trong mỗi service — `com.hospital.<service>`
+
+Lớp `*ServiceApplication` đặt ở `com.hospital` (package cha), để Spring quét được cả entity và repository trong `common-lib`.
+
+| Package | Nội dung |
+|---|---|
+| `controller` | REST controller; `/api/v1/**` cho người dùng, `/internal/**` cho service khác |
+| `dto` | record `...Request`, `...Response` |
+| `entity`, `repository` | JPA entity, enum trạng thái, Spring Data repository |
+| `service` | nghiệp vụ, `@Transactional`, kiểm quyền sở hữu |
+| `client` | Feign client gọi service khác |
+| `messaging` | khai báo queue, listener, record payload event |
+
+`common-lib` (`com.hospital.common`): `api` (ApiResponse, PageResponse) · `error` · `security` · `web` (CorrelationIdFilter, Clock) ·
+`client` (Feign: header, timeout, đổi lỗi) · `messaging` (outbox, ProcessedEvents) · `idempotency`.
+**Không** đặt entity nghiệp vụ, enum trạng thái hay DTO của một service vào đây — làm vậy là các service dính vào nhau.
+
+## 3. Ranh giới dữ liệu
+
+| Service | Bảng nghiệp vụ | Ràng buộc đáng chú ý |
+|---|---|---|
+| identity | `users` | unique `email` |
+| patient | `patients` | `id` = `users.id` nếu tự đăng ký; UUID mới nếu lễ tân tạo tại quầy |
+| doctor | `specialties`, `doctors`, `work_shifts` | `doctors.id` = `users.id`; các ca của một bác sĩ không chồng giờ |
+| appointment | `appointments`, `appointment_history` | 2 partial unique index (BR-01, BR-02), `@Version` |
+| examination | `examinations`, `examination_items` | unique `appointment_id` |
+| billing | `service_prices`, `invoices`, `invoice_items`, `payments` | unique `examination_id`; unique `payments.invoice_id` |
+| notification | `notifications` | unique `(event_id, recipient_id)` |
+| **mọi service** (trừ gateway) | `outbox_events`, `processed_events` | entity nằm trong `common-lib` nên Hibernate kiểm hai bảng này ở mọi service; đặt trong `V1__init.sql` |
+| appointment, billing | `idempotency_keys` | khóa chính `(user_id, operation, idem_key)` |
+
+Luật ranh giới:
+- Mỗi service có user PostgreSQL riêng, chỉ có quyền trên database của mình.
+- Không `@ManyToOne` xuyên service — chỉ lưu UUID.
+- `patients.id` và `doctors.id` trùng `users.id` ⇒ kiểm sở hữu chỉ cần so với `sub` trong token, không phải gọi service khác.
+
+### Vì sao khung giờ trống do appointment-service tính
+
+Lịch **đã đặt** và lịch **làm việc** nằm ở hai service. Việc phải tuyệt đối đúng là *không đặt trùng*, nên nó phải được
+giữ bởi một ràng buộc trong **một** database: bảng `appointments`. Ca làm việc đổi ít, chỉ cần đọc qua REST. Nếu để
+doctor-service giữ cờ "đã đặt" thì đặt lịch thành giao dịch phân tán trên hai database.
+
+## 4. Gọi đồng bộ giữa service (REST `/internal/**`)
+
+| Bên gọi | Bên nhận | Endpoint | Dùng cho |
+|---|---|---|---|
+| appointment | doctor | `GET /internal/doctors/{id}/slots?date=` | liệt kê khung giờ để trừ đi khung đã đặt |
+| appointment | doctor | `GET /internal/doctors/{id}/slot?startAt=` | kiểm khung giờ khi đặt / đổi / xác nhận |
+| appointment | patient | `GET /internal/patients/{id}` | lễ tân đặt hộ: bệnh nhân có tồn tại không |
+| examination | appointment | `GET /internal/appointments/{id}` | lịch `CONFIRMED`? đúng bác sĩ? |
+
+- OpenFeign, địa chỉ lấy từ `app.clients.<service>` (biến môi trường), ví dụ `http://doctor-service:8083`.
+- Service gọi tự ký JWT ngắn hạn vai trò `SERVICE`. `/internal/**` chỉ nhận vai trò này; gateway **không có route**
+  `/internal` và **từ chối** token vai trò `SERVICE` đi từ ngoài vào.
+- Timeout kết nối 1 s, đọc 2 s. **Chỉ thử lại với GET**, tối đa 2 lần. Circuit breaker (Resilience4j) bỏ qua lỗi 4xx.
+- Hết cách ⇒ 503 `DEPENDENCY_UNAVAILABLE`. Không trả dữ liệu giả để "cho qua".
+- Không gọi REST khi đang mở transaction.
+
+## 5. Event (outbox → RabbitMQ → consumer)
+
+Topic exchange `hospital.events`; routing key = tên event; mỗi service nhận có **một** queue `<service>.events` và
+một dead-letter queue `<service>.events.dlq` (qua exchange `hospital.events.dlx`).
+
+| Event | Phát | Nhận | Payload |
+|---|---|---|---|
+| `user.patient-registered` | identity | patient | userId, fullName, email |
+| `doctor.shift-cancelled` | doctor | appointment | doctorId, startAt, endAt |
+| `appointment.booked` / `.confirmed` / `.cancelled` | appointment | notification | appointmentId, patientId, doctorId, startAt |
+| `appointment.rescheduled` | appointment | notification | như trên + oldStartAt |
+| `examination.completed` | examination | appointment, billing, notification | examinationId, appointmentId, patientId, doctorId, items[{code, quantity}] |
+| `invoice.created` / `invoice.paid` | billing | notification | invoiceId, patientId, totalAmount |
+
+Đường đi một event:
+1. Service ghi `outbox_events` **trong cùng transaction** với thay đổi nghiệp vụ.
+2. `OutboxRelay` (500 ms) lấy event chưa gửi bằng `FOR UPDATE SKIP LOCKED`, gửi bền (persistent), chờ broker xác nhận rồi
+   mới ghi `published_at`. RabbitMQ chết ⇒ event nằm lại DB, sống lại thì gửi tiếp.
+3. Consumer mở transaction: chèn `processed_events(event_id)`; đã có ⇒ bỏ qua; chưa có ⇒ xử lý. Giao trùng không gây tác dụng trùng.
+4. Xử lý lỗi ⇒ thử lại 3 lần có giãn cách ⇒ vào DLQ. DLQ có tin nhắn là có cảnh báo.
+
+`messageId` = ID event. Header `X-Correlation-Id` đi theo message để log bên nhận nối được với request gốc.
+
+## 6. API công khai (`/api/v1`)
+
+| Service | Endpoint | Quyền |
+|---|---|---|
+| identity | `POST /auth/register` · `POST /auth/login` | công khai |
+| | `GET /users/me` | đã đăng nhập |
+| | `POST /users` · `GET /users` · `PATCH /users/{id}/status` | ADMIN |
+| patient | `GET/PUT /patients/me` | PATIENT |
+| | `POST /patients` · `GET /patients?keyword=` · `GET/PUT /patients/{id}` | RECEPTIONIST |
+| doctor | `GET /specialties` · `GET /doctors?specialtyId=&keyword=` · `GET /doctors/{id}` | đã đăng nhập |
+| | `POST/PUT /specialties` · `POST/PUT /doctors` | ADMIN |
+| | `GET /doctors/{id}/shifts?from=&to=` | DOCTOR (của mình), RECEPTIONIST, ADMIN |
+| | `POST /doctors/{id}/shifts` · `POST /shifts/{id}/cancel` | ADMIN |
+| appointment | `GET /appointments/available-slots?doctorId=&date=` | đã đăng nhập |
+| | `POST /appointments` *(Idempotency-Key)* | PATIENT, RECEPTIONIST |
+| | `GET /appointments?status=&from=&to=` · `GET /appointments/{id}` | PATIENT, DOCTOR (của mình), RECEPTIONIST |
+| | `POST /appointments/{id}/confirm` | RECEPTIONIST |
+| | `POST /appointments/{id}/reschedule` · `/cancel` | PATIENT (của mình), RECEPTIONIST |
+| | `POST /appointments/{id}/no-show` | DOCTOR (của mình), RECEPTIONIST |
+| examination | `POST /examinations` | DOCTOR của lịch hẹn |
+| | `GET /examinations` · `GET /examinations/{id}` | PATIENT, DOCTOR (của mình) |
+| billing | `GET /service-prices` | đã đăng nhập |
+| | `POST/PUT /service-prices` | ADMIN |
+| | `GET /invoices` · `GET /invoices/{id}` | PATIENT (của mình), RECEPTIONIST, ADMIN |
+| | `POST /invoices/{id}/pay` *(Idempotency-Key)* | PATIENT (của mình), RECEPTIONIST |
+| | `POST /invoices/{id}/void` | ADMIN |
+| notification | `GET /notifications` · `POST /notifications/{id}/read` | của mình |
+
+Thành công: `{ "code": "SUCCESS", "data": …, "correlationId": … }`. Danh sách luôn phân trang (`page`, `size` ≤ 100).
+Thời gian ISO-8601 UTC; "ngày" của ca làm việc hiểu theo múi giờ `Asia/Ho_Chi_Minh` (cấu hình `app.zone`).
+
+## 7. Bảo mật
+
+- JWT HS256, bí mật chung `JWT_SECRET` ≥ 32 byte, hạn 2 giờ; claim: `sub` = userId, `role`.
+- Gateway kiểm token trước; **từng service kiểm lại** — gọi thẳng vào mạng nội bộ cũng không qua được.
+- Swagger UI chỉ bật ở profile `dev`.
+- Chỉ api-gateway mở cổng ra ngoài.
+
+## 8. Cấu hình
+
+`application.yml` trong từng service chứa giá trị không bí mật và `${BIEN}` cho phần còn lại; profile `dev` (IntelliJ),
+`prod` (container). Bí mật: file `.env` (gitignored, mẫu `.env.example`). **Không** có bí mật nào trong image.
+
+## 9. Chạy trên IntelliJ
+
+1. `docker compose up -d` — chỉ PostgreSQL + RabbitMQ.
+2. Mở thư mục gốc bằng IntelliJ (nhận Gradle tự động), Gradle JVM và Project SDK chọn **JDK 21**.
+3. Biến môi trường: Run Configuration → *Environment variables* → trỏ tới file `.env`.
+4. Chạy `IdentityServiceApplication`, rồi các service cần dùng, rồi `ApiGatewayApplication`. Có thể gộp bằng *Compound*.
+
+Máy dev 16 GB: không bật cả EFK lẫn 8 service cùng lúc nếu Docker (WSL2) chỉ được cấp 4 GB — xem `03-devops.md` §8.

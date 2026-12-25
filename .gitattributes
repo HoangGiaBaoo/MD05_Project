@@ -1,0 +1,6 @@
+# Script chạy trên Linux phải là LF; Windows mặc định đổi sang CRLF làm hỏng dòng #!/bin/bash
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.docx binary
+*.png binary

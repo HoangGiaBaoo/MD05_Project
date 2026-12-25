@@ -1,0 +1,29 @@
+# Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+out/
+.vscode/
+
+# Bí mật — chỉ commit .env.example
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+id_deploy*
+
+# Hệ điều hành, Office
+~$*
+.DS_Store
+Thumbs.db
+
+# Chạy thử
+logs/
+*.log
