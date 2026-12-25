@@ -1,0 +1,41 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.2.1' apply false
+    id 'io.spring.dependency-management' version '1.1.7' apply false
+}
+ext { springCloudVersion = '2026.0.1'; springdocVersion = '3.3.1' }
+subprojects {
+    apply plugin: 'java'
+    apply plugin: 'checkstyle'
+    apply plugin: 'jacoco'
+    apply plugin: 'io.spring.dependency-management'
+    group = 'com.hospital'
+    version = '0.0.1-SNAPSHOT'
+    java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+    repositories { mavenCentral() }
+    dependencyManagement {
+        imports {
+            mavenBom org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES
+            mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}"
+        }
+    }
+    dependencies {
+        compileOnly 'org.projectlombok:lombok'
+        annotationProcessor 'org.projectlombok:lombok'
+        testCompileOnly 'org.projectlombok:lombok'
+        testAnnotationProcessor 'org.projectlombok:lombok'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    }
+    tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.compilerArgs << '-parameters' }
+    // Chỉ bắt lỗi dễ thành bug (config/checkstyle/checkstyle.xml), không soi phong cách.
+    checkstyle { toolVersion = '12.1.2'; maxWarnings = 0 }
+    // Dockerfile chép build/libs/*.jar: chỉ để một file jar chạy được, bỏ bản *-plain.jar.
+    pluginManager.withPlugin('org.springframework.boot') { tasks.named('jar') { enabled = false } }
+    tasks.named('test') { useJUnitPlatform { excludeTags 'integration' } }
+    tasks.register('integrationTest', Test) {
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        useJUnitPlatform { includeTags 'integration' }
+        shouldRunAfter 'test'
+    }
+}
