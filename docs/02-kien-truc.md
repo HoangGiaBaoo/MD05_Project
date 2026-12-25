@@ -1,13 +1,16 @@
 # Kiến trúc
 
 Tham khảo cách chia module, `common-lib`, outbox và `/internal/**` từ project Ride_Hailing_Logistics; đã lược bớt cho
-đúng quy mô đề cương (không Eureka, không Config Server, không Kafka, không Redis — lý do ở `00-yeu-cau.md` §4).
+đúng quy mô đề cương (không Eureka, không Config Server, không Redis — lý do ở `00-yeu-cau.md` §4).
 
 ## 1. Sơ đồ
 
 ```
-                    Client (Swagger UI / Postman)
+                       Trình duyệt / Postman
                                 │ :80
+                        ┌───────▼────────┐
+                        │   web (Nginx)  │  file tĩnh của React; chuyển /api/** vào gateway
+                        └───────┬────────┘
                         ┌───────▼────────┐
                         │  api-gateway   │  định tuyến, kiểm JWT, gắn X-Correlation-Id
                         └───────┬────────┘
@@ -19,9 +22,9 @@ Tham khảo cách chia module, `common-lib`, outbox và `/internal/**` từ proj
    ▼           ▼           ▼           ▼            ▼           ▼            ▼
  identity_db patient_db doctor_db appointment_db examination_db billing_db notification_db     (một PostgreSQL, 7 database, 7 user)
 
-        mọi service ◄──────── RabbitMQ: topic exchange hospital.events ────────► mọi service
+        mọi service ◄──────── Kafka: user / doctor / appointment / examination / invoice .events ────────► mọi service
 
- Prometheus ─scrape─► /actuator/prometheus của từng service, RabbitMQ, node-exporter ──► Grafana, Alertmanager
+ Prometheus ─scrape─► /actuator/prometheus của từng service, kafka-exporter, node-exporter ──► Grafana, Alertmanager
  stdout JSON của mọi container ──► Fluent Bit ──► Elasticsearch ──► Kibana
 ```
 
@@ -31,7 +34,8 @@ Tham khảo cách chia module, `common-lib`, outbox và `/internal/**` từ proj
 hospital-management/                (gốc repo = MD05_Project)
 ├── settings.gradle  build.gradle   cấu hình chung: Java 21, BOM, test, chất lượng code
 ├── common-lib/                     thư viện dùng chung, KHÔNG chạy độc lập
-├── api-gateway/          :8080     Spring Cloud Gateway (WebFlux) — cửa vào duy nhất; actuator ở cổng riêng :8090
+├── web/                  :5173 dev React + Vite; image Nginx. Không phải module Gradle
+├── api-gateway/          :8080     Spring Cloud Gateway (WebFlux) — cửa vào duy nhất của API; actuator ở cổng riêng :8090
 ├── identity-service/     :8081     tài khoản, đăng nhập, cấp JWT                 identity_db
 ├── patient-service/      :8082     hồ sơ hành chính bệnh nhân                    patient_db
 ├── doctor-service/       :8083     bác sĩ, chuyên khoa, ca làm việc              doctor_db
@@ -39,7 +43,7 @@ hospital-management/                (gốc repo = MD05_Project)
 ├── examination-service/  :8085     kết quả khám mô phỏng                         examination_db
 ├── billing-service/      :8086     bảng giá, hóa đơn, thanh toán mô phỏng        billing_db
 ├── notification-service/ :8087     thông báo                                     notification_db
-├── Dockerfile                      một file cho mọi module, chọn bằng --build-arg SERVICE=
+├── Dockerfile                      một file cho mọi module Java, chọn bằng --build-arg SERVICE=; web có Dockerfile riêng
 ├── docker-compose.yml              hạ tầng để chạy trên máy dev
 ├── deploy/                         compose cho server, script, cấu hình monitoring và logging
 ├── postman/                        collection kiểm luồng chính + ma trận phân quyền
@@ -60,10 +64,11 @@ Lớp `*ServiceApplication` đặt ở `com.hospital` (package cha), để Sprin
 | `entity`, `repository` | JPA entity, enum trạng thái, Spring Data repository |
 | `service` | nghiệp vụ, `@Transactional`, kiểm quyền sở hữu |
 | `client` | Feign client gọi service khác |
-| `messaging` | khai báo queue, listener, record payload event |
+| `messaging` | `@KafkaListener`, record payload event |
 
 `common-lib` (`com.hospital.common`): `api` (ApiResponse, PageResponse) · `error` · `security` · `web` (CorrelationIdFilter, Clock) ·
-`client` (Feign: header, timeout, đổi lỗi) · `messaging` (outbox, ProcessedEvents) · `idempotency`.
+`client` (Feign: header, token SERVICE) · `messaging` (outbox, EventConsumer, topic, DLT) · `idempotency`.
+Cấu hình giống nhau ở mọi service nằm trong `common-lib/src/main/resources/hospital-common.yml`; `application.yml` của service chỉ còn phần riêng.
 **Không** đặt entity nghiệp vụ, enum trạng thái hay DTO của một service vào đây — làm vậy là các service dính vào nhau.
 
 ## 3. Ranh giới dữ liệu
@@ -99,6 +104,7 @@ doctor-service giữ cờ "đã đặt" thì đặt lịch thành giao dịch ph
 | appointment | doctor | `GET /internal/doctors/{id}/slot?startAt=` | kiểm khung giờ khi đặt / đổi / xác nhận |
 | appointment | patient | `GET /internal/patients/{id}` | lễ tân đặt hộ: bệnh nhân có tồn tại không |
 | examination | appointment | `GET /internal/appointments/{id}` | lịch `CONFIRMED`? đúng bác sĩ? |
+| patient | identity | `GET /internal/users/{id}` | nhận event đăng ký xong thì hỏi họ tên để tạo hồ sơ (event chỉ có ID) |
 
 - OpenFeign, địa chỉ lấy từ `app.clients.<service>` (biến môi trường), ví dụ `http://doctor-service:8083`.
 - Service gọi tự ký JWT ngắn hạn vai trò `SERVICE`. `/internal/**` chỉ nhận vai trò này; gateway **không có route**
@@ -107,14 +113,15 @@ doctor-service giữ cờ "đã đặt" thì đặt lịch thành giao dịch ph
 - Hết cách ⇒ 503 `DEPENDENCY_UNAVAILABLE`. Không trả dữ liệu giả để "cho qua".
 - Không gọi REST khi đang mở transaction.
 
-## 5. Event (outbox → RabbitMQ → consumer)
+## 5. Event (outbox → Kafka → consumer)
 
-Topic exchange `hospital.events`; routing key = tên event; mỗi service nhận có **một** queue `<service>.events` và
-một dead-letter queue `<service>.events.dlq` (qua exchange `hospital.events.dlx`).
+Năm topic, suy ra từ phần đầu của tên event: `user.events` · `doctor.events` · `appointment.events` · `examination.events` ·
+`invoice.events`. Khóa message = ID đối tượng, nên mọi event của một lịch hẹn vào cùng partition và tới nơi **đúng thứ tự**.
+Mỗi service nhận là một consumer group, có một dead-letter topic `<service>.dlt`. Topic do ứng dụng khai báo; tự tạo topic bị tắt.
 
 | Event | Phát | Nhận | Payload |
 |---|---|---|---|
-| `user.patient-registered` | identity | patient | userId, fullName, email |
+| `user.patient-registered` | identity | patient | userId |
 | `doctor.shift-cancelled` | doctor | appointment | doctorId, startAt, endAt |
 | `appointment.booked` / `.confirmed` / `.cancelled` | appointment | notification | appointmentId, patientId, doctorId, startAt |
 | `appointment.rescheduled` | appointment | notification | như trên + oldStartAt |
@@ -123,12 +130,15 @@ một dead-letter queue `<service>.events.dlq` (qua exchange `hospital.events.dl
 
 Đường đi một event:
 1. Service ghi `outbox_events` **trong cùng transaction** với thay đổi nghiệp vụ.
-2. `OutboxRelay` (500 ms) lấy event chưa gửi bằng `FOR UPDATE SKIP LOCKED`, gửi bền (persistent), chờ broker xác nhận rồi
-   mới ghi `published_at`. RabbitMQ chết ⇒ event nằm lại DB, sống lại thì gửi tiếp.
-3. Consumer mở transaction: chèn `processed_events(event_id)`; đã có ⇒ bỏ qua; chưa có ⇒ xử lý. Giao trùng không gây tác dụng trùng.
-4. Xử lý lỗi ⇒ thử lại 3 lần có giãn cách ⇒ vào DLQ. DLQ có tin nhắn là có cảnh báo.
+2. `OutboxRelay` (500 ms) lấy event chưa gửi bằng `FOR UPDATE SKIP LOCKED`, chờ Kafka xác nhận đã lưu (`acks=all`) rồi
+   mới ghi `published_at`. Kafka chết ⇒ event nằm lại DB, sống lại thì gửi tiếp.
+3. `EventConsumer.handleOnce` mở transaction: chèn `processed_events(event_id)`; đã có ⇒ bỏ qua; chưa có ⇒ xử lý. Giao trùng không gây tác dụng trùng.
+4. Xử lý lỗi ⇒ thử lại sau 1, 2, 4 giây ⇒ vào `<service>.dlt`, có cảnh báo. Riêng lỗi do database chết thì thử lại mãi: event không
+   có lỗi gì, đẩy sang DLT là tự đánh mất nó.
+5. Service chạy lần đầu đọc từ đầu topic (`auto-offset-reset: earliest`); event giữ 7 ngày.
 
-`messageId` = ID event. Header `X-Correlation-Id` đi theo message để log bên nhận nối được với request gốc.
+Header message: `eventId` (chống lặp), `eventType`, `X-Correlation-Id` (nối log bên nhận với request gốc). Vì Kafka lưu message nhiều
+ngày nên payload **chỉ có ID**, giờ hẹn, mã dịch vụ, số tiền.
 
 ## 6. API công khai (`/api/v1`)
 
@@ -166,7 +176,10 @@ Thời gian ISO-8601 UTC; "ngày" của ca làm việc hiểu theo múi giờ `A
 - JWT HS256, bí mật chung `JWT_SECRET` ≥ 32 byte, hạn 2 giờ; claim: `sub` = userId, `role`.
 - Gateway kiểm token trước; **từng service kiểm lại** — gọi thẳng vào mạng nội bộ cũng không qua được.
 - Swagger UI chỉ bật ở profile `dev`.
-- Chỉ api-gateway mở cổng ra ngoài.
+- Chỉ container `web` mở cổng ra ngoài; Nginx trả 404 cho `/internal`, `/actuator`.
+- Token lưu trong `sessionStorage`: đóng tab là hết phiên. Khóa một tài khoản thì token đã cấp còn dùng được tối đa 2 giờ.
+- Kafka không có mật khẩu, chỉ nối tới được từ mạng `data`.
+- Tài khoản demo do `DemoAccounts` tạo lúc khởi động, mật khẩu lấy từ `DEMO_PASSWORD`: repo công khai nên không để trong migration.
 
 ## 8. Cấu hình
 
@@ -175,9 +188,10 @@ Thời gian ISO-8601 UTC; "ngày" của ca làm việc hiểu theo múi giờ `A
 
 ## 9. Chạy trên IntelliJ
 
-1. `docker compose up -d` — chỉ PostgreSQL + RabbitMQ.
+1. `bash scripts/tao-env.sh` (một lần) rồi `docker compose up -d` — PostgreSQL ở cổng **5433**, Kafka ở 9092.
 2. Mở thư mục gốc bằng IntelliJ (nhận Gradle tự động), Gradle JVM và Project SDK chọn **JDK 21**.
-3. Biến môi trường: Run Configuration → *Environment variables* → trỏ tới file `.env`.
+3. Bí mật được đọc thẳng từ `.env`, không phải khai trong Run Configuration. Muốn log dạng chữ: *Active profiles* = `dev`.
 4. Chạy `IdentityServiceApplication`, rồi các service cần dùng, rồi `ApiGatewayApplication`. Có thể gộp bằng *Compound*.
+5. Web: `cd web && npm install && npm run dev` → http://localhost:5173, đăng nhập `admin@example.com` với `DEMO_PASSWORD` trong `.env`.
 
 Máy dev 16 GB: không bật cả EFK lẫn 8 service cùng lúc nếu Docker (WSL2) chỉ được cấp 4 GB — xem `03-devops.md` §8.

@@ -1,0 +1,42 @@
+# Máy dev: chỉ hạ tầng, service chạy trong IntelliJ. Bí mật đọc từ .env (mẫu: .env.example).
+name: hospital-dev
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    command: ["postgres", "-c", "log_error_verbosity=terse"]   # không ghi giá trị cột (email…) vào log lỗi
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?thiếu trong .env}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?}
+      PATIENT_DB_PASSWORD: ${PATIENT_DB_PASSWORD:?}
+      DOCTOR_DB_PASSWORD: ${DOCTOR_DB_PASSWORD:?}
+      APPOINTMENT_DB_PASSWORD: ${APPOINTMENT_DB_PASSWORD:?}
+      EXAMINATION_DB_PASSWORD: ${EXAMINATION_DB_PASSWORD:?}
+      BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:?}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+    ports: ["127.0.0.1:${DB_PORT:-5433}:5432"]    # 5433: máy dev thường đã có PostgreSQL riêng ở 5432
+    volumes:
+      - postgres-data:/var/lib/postgresql      # từ PostgreSQL 18, không phải .../data
+      - ./deploy/postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 5s, timeout: 3s, retries: 20 }
+  kafka:
+    image: apache/kafka:4.4.0
+    environment:
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
+      KAFKA_NODE_ID: 1                       # chế độ KRaft: một node vừa là broker vừa là controller, không cần ZooKeeper
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"   # gõ sai tên topic thì phải lỗi ngay, không âm thầm tạo topic mới
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports: ["127.0.0.1:9092:9092"]
+    volumes: ["kafka-data:/var/lib/kafka/data"]
+    healthcheck: { test: ["CMD-SHELL", "nc -z 127.0.0.1 9092"], interval: 5s, timeout: 3s, retries: 20 }
+volumes:
+  postgres-data:
+  kafka-data:

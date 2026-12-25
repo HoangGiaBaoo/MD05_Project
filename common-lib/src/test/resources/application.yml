@@ -1,0 +1,4 @@
+spring:
+  application.name: demo-service
+  config.import: classpath:hospital-common.yml
+JWT_SECRET: chi-dung-cho-test-chi-dung-cho-test-32

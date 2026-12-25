@@ -4,14 +4,14 @@ Kế thừa cách làm đã chạy thật ở CDTH-QLTT (GitHub Actions → GHCR
 lùi phiên bản khi hai lần deploy chồng nhau) và thiết kế lại cho nhiều service: ma trận image, quét Trivy, smoke test,
 **rollback tự động**, tách stack giám sát.
 
-> Đây là thiết kế. File thật được viết ở giai đoạn 1 và 4–6 của `04-ke-hoach.md`; viết xong mục nào thì sửa mục đó cho khớp.
+> Đã có thật: §4 image, §6 compose (web, gateway, identity). Còn lại là thiết kế; viết xong mục nào thì sửa mục đó cho khớp.
 
 ## 1. Tổng quan
 
 ```
 nhánh feat/* ─► Pull Request ─┬─ quality           checkstyle + unit test + JaCoCo
-                              ├─ integration-test  Testcontainers: PostgreSQL + RabbitMQ thật
-                              └─ images (ma trận 8 module)  docker build → Trivy     (KHÔNG push)
+                              ├─ integration-test  Testcontainers: PostgreSQL + Kafka thật
+                              └─ images (ma trận: web + 8 module)  docker build → Trivy     (KHÔNG push)
                                      │ tất cả xanh mới merge được (branch protection)
 push main ───► như trên ─► images: build → Trivy → push GHCR tag <commit SHA>
                                      ▼
@@ -34,7 +34,7 @@ Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh)
 |---|---|---|
 | `quality` | `./gradlew checkstyleMain test jacocoTestReport` | Luôn upload báo cáo test + JaCoCo làm artifact (`if: always()`) |
 | `integration-test` | `./gradlew integrationTest` | Runner Ubuntu có sẵn Docker cho Testcontainers; upload báo cáo |
-| `images` | ma trận 8 module: build (`load: true`) → Trivy → push | `needs` hai job trên. Chỉ push khi là `main` |
+| `images` | ma trận web + 8 module: build (`load: true`) → Trivy → push | `needs` hai job trên. Chỉ push khi là `main` |
 | `deploy` | §5 | Chỉ `main`; `concurrency: deploy-production`, `cancel-in-progress: false` |
 
 - `permissions: contents: read` ở đầu file; chỉ job `images` có `packages: write`.
@@ -57,7 +57,7 @@ Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh)
 | File | Nguồn |
 |---|---|
 | `docker-compose.yml`, `docker-compose.observability.yml`, `deploy.sh`, `smoke-test.sh`, thư mục cấu hình | CI chép từ `deploy/` mỗi lần — sửa trong repo, không sửa trên server |
-| `.env` | Sinh **trên server**, quyền 600, không có trong repo hay GitHub: mật khẩu từng DB, RabbitMQ, `JWT_SECRET`, Grafana |
+| `.env` | Sinh **trên server**, quyền 600, không có trong repo hay GitHub: mật khẩu từng DB, `JWT_SECRET`, `DEMO_PASSWORD`, Grafana |
 | `.release` | SHA đang chạy tốt gần nhất — chỉ ghi **sau khi** smoke test đạt |
 | `.release-compose.yml` | Bản compose đi cùng `.release`, để lùi được cả khi lỗi nằm trong chính file compose mới |
 | `releases.log` | Nhật ký mỗi lần triển khai và rollback — minh chứng cho kịch bản 6 |
@@ -70,7 +70,7 @@ Token GHCR là `GITHUB_TOKEN` của lần chạy, đi qua stdin.
 1. `flock` để không có hai lần chạy chồng nhau. Đọc `.release` → `PREV`.
 2. `docker compose pull` các image của ta, thử lại 3 lần. Hỏng ở đây ⇒ thoát, **chưa đụng** container nào.
 3. `IMAGE_TAG=<sha> docker compose up -d --wait --wait-timeout 300` — chờ mọi healthcheck `healthy`.
-4. `smoke-test.sh`, đi qua gateway như người dùng: đăng nhập tài khoản demo → danh sách bác sĩ, hồ sơ, lịch hẹn, kết quả khám, hóa đơn,
+4. `smoke-test.sh`, đi từ Nginx qua gateway như người dùng: trang web mở được, đăng nhập tài khoản demo → danh sách bác sĩ, hồ sơ, lịch hẹn, kết quả khám, hóa đơn,
    thông báo đều phải 200 (chạm đủ 7 service) → không token phải 401 → `/internal/**`, `/actuator/**` phải 404. **Chỉ đọc**, không để lại dữ liệu rác.
 5. Đạt ⇒ ghi `.release`, dọn image cũ nhưng **giữ 3 bản gần nhất** để rollback không phải tải lại.
 6. Hỏng ở 3 hoặc 4 ⇒ in log service lỗi → chạy lại bước 3–4 với `PREV` → thoát mã 1. Job đỏ dù hệ thống đã sống lại.
@@ -95,15 +95,15 @@ Hai stack tách nhau, để deploy ứng dụng không khởi động lại ph�
 
 | File | Gồm |
 |---|---|
-| `docker-compose.yml` (gốc repo) | Máy dev: chỉ PostgreSQL + RabbitMQ |
-| `deploy/docker-compose.yml` | postgres, rabbitmq, api-gateway, 7 service |
-| `deploy/docker-compose.observability.yml` | prometheus, alertmanager, grafana, node-exporter, fluent-bit, elasticsearch, kibana |
+| `docker-compose.yml` (gốc repo) | Máy dev: chỉ PostgreSQL + Kafka |
+| `deploy/docker-compose.yml` | postgres, kafka, web, api-gateway, 7 service |
+| `deploy/docker-compose.observability.yml` | prometheus, alertmanager, grafana, node-exporter, kafka-exporter, fluent-bit, elasticsearch, kibana |
 
-- **Network**: `edge` (gateway) · `backend` (gateway + service) · `data` (service + postgres + rabbitmq). Gateway không thấy database.
-- **Cổng ra ngoài**: chỉ gateway `80:8080`. Grafana, Kibana, Prometheus, RabbitMQ UI gắn `127.0.0.1:` và xem qua SSH tunnel —
+- **Network**: `edge` (web + gateway) · `backend` (gateway + service) · `data` (service + postgres + kafka). Web và gateway không thấy database.
+- **Cổng ra ngoài**: chỉ web `80:8080`. Grafana, Kibana, Prometheus gắn `127.0.0.1:` và xem qua SSH tunnel —
   cổng Docker publish **đi vòng qua UFW**, nên UFW không cứu được.
-- **Volume**: `postgres-data`, `rabbitmq-data`, `prometheus-data`, `grafana-data`, `es-data`.
-- Mọi service có `restart: unless-stopped`, `healthcheck`, `mem_limit`; `depends_on: condition: service_healthy` với postgres và rabbitmq.
+- **Volume**: `postgres-data`, `kafka-data`, `prometheus-data`, `grafana-data`, `es-data`.
+- Mọi service có `restart: unless-stopped`, `healthcheck`, `mem_limit`; `depends_on: condition: service_healthy` với postgres và kafka.
 - Image hạ tầng ghim phiên bản cụ thể, không `latest`.
 - `postgres:18` lưu dữ liệu ở `/var/lib/postgresql` (bản ≤ 17 là `/var/lib/postgresql/data`) — gắn volume sai chỗ là mất dữ liệu khi tạo lại container.
 - `deploy/postgres/init-databases.sh` tạo 7 database + 7 user. Script này **chỉ chạy khi volume còn trống**; thêm service sau này phải tạo database bằng tay.
@@ -114,7 +114,7 @@ Hai stack tách nhau, để deploy ứng dụng không khởi động lại ph�
 |---|---|
 | 7 service | `http://<service>:<cổng>/actuator/prometheus` |
 | api-gateway | cổng quản trị `:8090`, không publish |
-| RabbitMQ | `:15692/metrics/per-object` (cần số tin nhắn theo từng queue) |
+| Kafka | kafka-exporter `:9308` — độ trễ của từng consumer group, vẫn đo được khi chính service nhận đã chết |
 | Máy chủ | node-exporter |
 
 - Mỗi service gắn tag `application` = `spring.application.name`.
@@ -126,7 +126,8 @@ Hai stack tách nhau, để deploy ứng dụng không khởi động lại ph�
 |---|---|
 | `ServiceDown` | `up == 0` trong 1 phút |
 | `HighErrorRate` | 5xx > 5% tổng request trong 2 phút |
-| `DeadLetterNotEmpty` | queue `*.dlq` có tin nhắn trong 1 phút |
+| `EventDeadLettered` | `increase(events_dead_lettered_total[5m]) > 0` |
+| `ConsumerLagging` | `kafka_consumergroup_lag > 20` trong 2 phút |
 | `OutboxStuck` | `outbox_pending_events > 20` trong 2 phút |
 
 Alertmanager gửi về Discord webhook (URL là bí mật, nằm trong `.env`).
@@ -136,30 +137,31 @@ Alertmanager gửi về Discord webhook (URL là bí mật, nằm trong `.env`).
 - Service ghi **JSON ra stdout** bằng structured logging có sẵn của Spring Boot (`logging.structured.format.console: ecs`), không ghi file.
 - Fluent Bit đọc file log của Docker, tách JSON, đẩy vào Elasticsearch chỉ mục `hospital-logs-YYYY.MM.DD`; dòng không phải JSON vẫn giữ nguyên văn.
 - Trường chuẩn: `@timestamp` · `service.name` · `log.level` · `correlationId` · `message`.
-- Correlation ID: gateway sinh → header `X-Correlation-Id` → MDC → Feign header → header message RabbitMQ → MDC bên nhận. Trả lại cho client trong header và thân lỗi.
+- Correlation ID: gateway sinh → header `X-Correlation-Id` → MDC → Feign header → header message Kafka → MDC bên nhận. Trả lại cho client trong header và thân lỗi.
 - Docker giới hạn log `max-size: 10m`, `max-file: 3`. Chỉ mục giữ 7 ngày.
 - Kibana: data view `hospital-logs-*`; truy vấn mẫu `correlationId : "…"`, `service.name : "billing-service" and log.level : "ERROR"`.
 - **Không log**: token, mật khẩu, nội dung khám, tên, SĐT, email. Chỉ ghi ID.
 
-## 9. Máy chủ — cần chuẩn bị sớm
+## 9. Máy chủ
 
-Ước tính giới hạn bộ nhớ (đo lại sau khi chạy thật rồi sửa số ở đây):
+VPS Ubuntu 24.04, **2 vCPU / 6 GB RAM / 40 GB đĩa**, 2 GB swap — chính là máy đang chạy CDTH-QLTT.
 
-| Nhóm | RAM |
-|---|---|
-| 8 JVM × 384 MB | ~3,0 GB |
-| PostgreSQL + RabbitMQ | ~0,7 GB |
-| Prometheus, Alertmanager, Grafana, node-exporter, Fluent Bit | ~0,7 GB |
-| Elasticsearch (heap 512 MB) + Kibana | ~2,0 GB |
-| **Tổng** | **~6,4 GB** ⇒ cần máy **8 GB RAM**, ≥ 2 vCPU, ≥ 40 GB đĩa, thêm 2 GB swap |
+| Nhóm | RAM | Nguồn số liệu |
+|---|---|---|
+| 7 service × ~310 MB | ~2,2 GB | đo identity-service sau 17.000 request, 25/12/2026 |
+| Kafka 370 · gateway 170 · web 20 · PostgreSQL ~200 MB | ~0,8 GB | đo cùng lúc; PostgreSQL ước tính cho 7 database |
+| Hệ điều hành + Docker | ~0,4 GB | đo trên VPS |
+| Elasticsearch, Kibana | ~1,5–1,9 GB | **chưa đo**, `mem_limit` 1000 và 900 MB |
+| Prometheus, Grafana, Alertmanager, Fluent Bit, 2 exporter | ~0,5 GB | **chưa đo** |
+| **Tổng** | **~5,4–5,8 GB** trên 5,8 GB | vừa khít |
 
-VPS đang dùng cho CDTH-QLTT (1 vCPU / 2 GB) **không đủ**. Lựa chọn:
-1. VPS Ubuntu 8 GB — đúng đề cương nhất, có địa chỉ công khai để demo.
-2. Máy ảo Ubuntu trên máy cá nhân (16 GB) + self-hosted runner đặt trong máy ảo — miễn phí, nhưng máy phải bật khi demo, và
-   **repo công khai mà dùng self-hosted runner thì không được cho chạy với `pull_request`** (người lạ gửi PR là chạy được lệnh trên máy mình).
+- **Phải dừng QLTT** (đang dùng ~0,65 GB và giữ cổng 80) trước lần triển khai đầu tiên: `cd ~/qltt && docker compose stop`. Dữ liệu còn nguyên,
+  bật lại bằng `docker compose start`. Lưu ý push lên `main` của QLTT sẽ tự bật nó lại.
+- Đo lại ở GĐ 6. Vẫn chật thì tắt Kibana khi không dùng (`docker compose stop kibana`): log vẫn được gom, bật lại là tra được.
+- **Mở rộng đĩa trước**: ổ 40 GB nhưng phân vùng mới 20 GB, còn trống 7,8 GB, không đủ cho image của Elasticsearch, Kibana và các bản để rollback.
+  `sda2` là phân vùng cuối nên mở được khi máy đang chạy: `sudo growpart /dev/sda 2` rồi `sudo resize2fs /dev/sda2`. Chụp snapshot trước.
 
-Máy dev: Docker Desktop đang giới hạn 4 GB (`.wslconfig`). Đủ cho PostgreSQL + RabbitMQ + Testcontainers; muốn chạy thử cả
-hai stack thì tạm nâng lên 8 GB và tắt IntelliJ.
+Máy dev: Docker Desktop giới hạn 4 GB, đủ cho PostgreSQL, Kafka và Testcontainers. Không chạy cả EFK trên máy dev.
 
 Bảo mật máy chủ: user `deploy`, chỉ SSH key, chặn root, UFW mở 22 và 80.
 
@@ -169,5 +171,5 @@ Bảo mật máy chủ: user `deploy`, chỉ SSH key, chặn root, UFW mở 22 v
 2. Kibana: `service.name` + `log.level: ERROR` quanh thời điểm đó → lấy một `correlationId` → xem cả chuỗi.
 3. `docker compose ps`, `docker compose logs --tail=200 <service>`.
 4. Khôi phục: `docker compose restart <service>`, hoặc workflow `rollback` với SHA trước.
-5. Kiểm lại: smoke test, cảnh báo về *resolved*, DLQ trống, outbox về 0.
+5. Kiểm lại: smoke test, cảnh báo về *resolved*, lag và outbox về 0; event trong `<service>.dlt` thì sửa nguyên nhân rồi gửi lại.
 6. Ghi lại vào `docs/su-co/<ngày>-<tên>.md`: dòng thời gian, nguyên nhân, cách phát hiện, cách phòng.

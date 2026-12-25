@@ -27,3 +27,7 @@ Thumbs.db
 # Chạy thử
 logs/
 *.log
+
+# Web
+node_modules/
+dist/

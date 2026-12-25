@@ -9,11 +9,11 @@ kiểm và triển khai ngay; để dồn cuối kỳ là phần 15 điểm (CD)
 
 | GĐ | Nội dung | Xong khi | Hạn |
 |---|---|---|---|
-| 1 | **Khung**: Gradle multi-project, `common-lib`, gateway, identity-service, compose dev, `.gitattributes` (LF cho `gradlew`, `*.sh`), README | Đăng nhập qua gateway trên máy; `./gradlew test` xanh | |
+| 1 | **Khung**: Gradle multi-project, `common-lib`, gateway, identity-service, web (đăng nhập, đăng ký, quản lý tài khoản), compose dev, README | Đăng nhập từ web qua gateway trên máy; `./gradlew test` xanh | |
 | 2 | **CI + image**: Dockerfile, `ci-cd.yml` (quality, integration-test, images), Trivy, GHCR, branch protection | PR có lỗi test bị chặn; image SHA có trên GHCR | |
 | 3 | **CD**: máy chủ, `deploy.sh`, `smoke-test.sh`, rollback | Merge là lên server; bản hỏng tự lùi | |
-| 4 | **Lõi nghiệp vụ**: patient, doctor, appointment (đặt / đổi / hủy, outbox) | `ConcurrentBookingIT` xanh; luồng bước 1–4 chạy trên server | |
-| 5 | **Nghiệp vụ sau khám**: examination, billing, notification | Luồng đầu–cuối chạy; event giao trùng không tạo 2 hóa đơn | |
+| 4 | **Lõi nghiệp vụ**: patient, doctor, appointment (đặt / đổi / hủy) + màn hình tìm bác sĩ, đặt lịch, lịch hẹn, quầy lễ tân | `ConcurrentBookingIT` xanh; luồng bước 1–4 chạy trên server | |
+| 5 | **Nghiệp vụ sau khám**: examination, billing, notification + màn hình ghi kết quả khám, hóa đơn, thông báo | Luồng đầu–cuối chạy; event giao trùng không tạo 2 hóa đơn | |
 | 6 | **Monitoring + logging**: Prometheus, Grafana, Alertmanager, EFK | Tìm được cả chuỗi log của một request bằng Correlation ID | |
 | 7 | **Diễn tập + tài liệu**: 6 kịch bản demo, báo cáo sự cố, sơ đồ, README | Chạy trọn 6 kịch bản hai lần không vấp | |
 
@@ -24,7 +24,7 @@ dashboard tổng quan). **Không cắt**: chống đặt trùng, smoke test, rol
 
 ## 2. Thứ tự việc trong một service
 
-Migration → entity + repository → service + unit test → controller → integration test → Postman → thêm vào ma trận image,
+Migration → entity + repository → service + unit test → controller → integration test → Postman → màn hình web → thêm vào ma trận image,
 compose, `prometheus.yml`, route gateway. Dùng `/ke-hoach <việc>` để chia nhỏ.
 
 ## 3. Sáu kịch bản demo bắt buộc (mục 8 đề cương)
@@ -38,7 +38,7 @@ compose, `prometheus.yml`, route gateway. Dùng `/ke-hoach <việc>` để chia 
 | 5 | Service chết | `docker compose stop billing-service`, rồi ghi một kết quả khám | Cảnh báo `ServiceDown`; ghi kết quả khám **vẫn thành công**; bật lại billing → hóa đơn tự xuất hiện |
 | 6 | Bản lỗi và rollback | Nhánh `demo/broken-release`: test vẫn xanh nhưng readiness luôn DOWN khi chạy profile `prod` | `deploy.sh` phát hiện, tự lùi bản, job đỏ, web vẫn chạy |
 
-Kịch bản 5 là chỗ chứng minh được giá trị của outbox + RabbitMQ — nên giảng kỹ.
+Kịch bản 5 là chỗ chứng minh được giá trị của outbox + Kafka — nên giảng kỹ. Cho xem thêm lag của group `billing-service` tăng lên rồi về 0.
 
 ## 4. Sản phẩm bàn giao (mục 10 đề cương)
 

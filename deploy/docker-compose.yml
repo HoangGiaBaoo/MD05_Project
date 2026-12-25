@@ -1,0 +1,113 @@
+# Server: stack ứng dụng. CI chép file này lên ~/hospital mỗi lần triển khai — sửa trong repo, không sửa trên server.
+# IMAGE_TAG là commit SHA, bắt buộc truyền vào (deploy.sh làm việc này); cố ý không có giá trị mặc định "latest".
+name: hospital
+
+x-logging: &logging
+  driver: json-file            # Fluent Bit đọc các file này
+  options: { max-size: 10m, max-file: "3" }
+
+# Máy chỉ có 6 GB cho mọi thứ: SerialGC và tầng biên dịch C1 đủ cho tải demo mà ít tốn bộ nhớ hơn mặc định.
+x-java: &java-options -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -Xmx128m -XX:MaxMetaspaceSize=160m
+
+x-service: &service
+  restart: unless-stopped
+  mem_limit: 384m
+  logging: *logging
+  networks: [backend, data]
+  depends_on:
+    postgres: { condition: service_healthy }
+    kafka: { condition: service_healthy }
+
+x-env: &env
+  SPRING_PROFILES_ACTIVE: prod
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  KAFKA_SERVERS: kafka:9092
+  JWT_SECRET: ${JWT_SECRET:?}
+  JAVA_TOOL_OPTIONS: *java-options
+
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    command: ["postgres", "-c", "log_error_verbosity=terse"]   # không ghi giá trị cột (email…) vào log lỗi
+    restart: unless-stopped
+    mem_limit: 384m
+    logging: *logging
+    networks: [data]           # không publish cổng: Docker mở cổng đi vòng qua UFW
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?}
+      PATIENT_DB_PASSWORD: ${PATIENT_DB_PASSWORD:?}
+      DOCTOR_DB_PASSWORD: ${DOCTOR_DB_PASSWORD:?}
+      APPOINTMENT_DB_PASSWORD: ${APPOINTMENT_DB_PASSWORD:?}
+      EXAMINATION_DB_PASSWORD: ${EXAMINATION_DB_PASSWORD:?}
+      BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:?}
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql      # từ PostgreSQL 18, không phải .../data
+      - ./postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres"], interval: 10s, timeout: 5s, retries: 12, start_period: 30s }
+
+  kafka:                       # KRaft một node. Không mật khẩu: chỉ các service trong mạng data nối tới được
+    image: apache/kafka:4.4.0
+    restart: unless-stopped
+    mem_limit: 640m
+    logging: *logging
+    networks: [data]
+    environment:
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx256m
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://localhost:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes: ["kafka-data:/var/lib/kafka/data"]
+    healthcheck: { test: ["CMD-SHELL", "nc -z 127.0.0.1 9092"], interval: 10s, timeout: 3s, retries: 12, start_period: 40s }
+
+  web:
+    image: ghcr.io/hoanggiabaoo/hospital-web:${IMAGE_TAG:?}
+    restart: unless-stopped
+    mem_limit: 64m
+    logging: *logging
+    networks: [edge]
+    ports: ["${WEB_PORT:-80}:8080"]            # cổng DUY NHẤT mở ra Internet
+    depends_on: { api-gateway: { condition: service_healthy } }
+
+  api-gateway:
+    image: ghcr.io/hoanggiabaoo/hospital-api-gateway:${IMAGE_TAG:?}
+    restart: unless-stopped
+    mem_limit: 320m
+    logging: *logging
+    networks: [edge, backend]                  # không vào được mạng data
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      JWT_SECRET: ${JWT_SECRET:?}
+      HEALTH_PORT: "8090"                      # actuator của gateway nằm ở cổng riêng
+      JAVA_TOOL_OPTIONS: *java-options
+      IDENTITY_SERVICE_URL: http://identity-service:8081
+
+  identity-service:
+    <<: *service
+    image: ghcr.io/hoanggiabaoo/hospital-identity-service:${IMAGE_TAG:?}
+    environment:
+      <<: *env
+      HEALTH_PORT: "8081"
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?}
+
+networks:
+  edge:
+  backend: { name: hospital-backend }          # tên cố định: stack giám sát nối vào để scrape
+  data: { name: hospital-data }
+
+volumes:
+  postgres-data:
+  kafka-data:

@@ -1,0 +1,48 @@
+# Cấu hình giống nhau ở mọi service, nạp bằng spring.config.import. Sửa ở đây là đổi cho tất cả.
+# Biến môi trường vẫn ghi đè được từng giá trị.
+server:
+  shutdown: graceful
+spring:
+  datasource.hikari:
+    maximum-pool-size: 5                   # 7 service x 5 = 35 kết nối, dưới max_connections 100
+    connection-timeout: 3000               # database chết thì báo lỗi sau 3 giây, mặc định bắt người dùng chờ 30 giây
+    # Lỗi trùng khóa của PostgreSQL kèm "Key (email)=(...)"; bỏ phần đó để dữ liệu cá nhân không vào log.
+    data-source-properties.logServerErrorDetail: false
+  jpa:
+    hibernate.ddl-auto: validate           # schema chỉ do Flyway tạo
+    open-in-view: false
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:                          # Kafka chết thì OutboxRelay phải biết sau vài giây, mặc định là treo 1–2 phút
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 6000
+    consumer:
+      group-id: ${spring.application.name}   # mỗi service một group: service nào cũng nhận đủ event
+      auto-offset-reset: earliest          # service mới chạy lần đầu vẫn đọc được event phát từ trước đó
+      enable-auto-commit: false            # chỉ ghi nhận đã đọc sau khi xử lý xong
+    properties.reconnect.backoff.max.ms: 10000
+  cloud.openfeign:
+    circuitbreaker.enabled: true
+    client.config.default: { connect-timeout: 1000, read-timeout: 2000 }
+management:
+  endpoints.web.exposure.include: health,info,prometheus
+  endpoint.health.probes.enabled: true     # /actuator/health/readiness cho healthcheck của Docker
+  metrics:
+    tags.application: ${spring.application.name}
+    distribution.percentiles-histogram.http.server.requests: true   # để Grafana tính p95
+logging.structured.format.console: ecs     # JSON có sẵn của Boot, kèm mọi giá trị trong MDC
+app:
+  zone: Asia/Ho_Chi_Minh
+  security.jwt-secret: ${JWT_SECRET}
+---
+# IntelliJ: log dạng chữ cho dễ đọc
+spring.config.activate.on-profile: dev
+logging.structured.format.console: ""
+---
+spring.config.activate.on-profile: prod
+springdoc:
+  api-docs.enabled: false                  # không phơi danh sách API ra ngoài
+  swagger-ui.enabled: false

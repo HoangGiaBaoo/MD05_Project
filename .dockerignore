@@ -1,0 +1,14 @@
+.git
+.github
+.idea
+.claude
+**/build
+**/src/test
+web
+.gradle
+deploy
+docs
+postman
+*.md
+*.docx
+.env*
