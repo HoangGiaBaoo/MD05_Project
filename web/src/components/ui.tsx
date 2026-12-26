@@ -1,5 +1,5 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
-import type { ApiError } from '../api/client';
+import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import type { ApiError, Page } from '../api/client';
 
 type FieldProps = { label: string; hint?: string; error?: string };
 
@@ -32,6 +32,39 @@ export function SelectField({ label, hint, error, children, ...select }: FieldPr
     <Field id={id} label={label} hint={hint} error={error}>
       <select id={id} aria-invalid={!!error} aria-describedby={`${id}-note`} {...select}>{children}</select>
     </Field>
+  );
+}
+
+/** Hộp thoại: có mặt trong cây là đang mở, muốn đóng thì cha gỡ nó đi. Phím Esc do trình duyệt lo. */
+export function Modal({ title, onClose, wide, children }: { title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!ref.current?.open) ref.current?.showModal();
+  }, []);
+  return (
+    <dialog ref={ref} className={wide ? 'dialog-wide' : undefined} aria-labelledby={id} onClose={onClose}>
+      <h2 id={id}>{title}</h2>
+      {children}
+    </dialog>
+  );
+}
+
+export function Pager({ data, onPage }: { data: Page<unknown> | null; onPage: (page: number) => void }) {
+  // Xử lý xong dòng cuối cùng của trang cuối thì trang đó không còn: lùi về trang cuối mới, không để người dùng kẹt ở trang rỗng.
+  const lastPage = data ? Math.max(data.totalPages - 1, 0) : 0;
+  const beyond = data !== null && data.page > lastPage;
+  useEffect(() => {
+    if (beyond) onPage(lastPage);
+  }, [beyond, lastPage]);
+
+  if (!data || data.totalPages <= 1) return null;
+  return (
+    <nav className="pager" aria-label="Phân trang">
+      <button type="button" className="button-quiet" disabled={data.page === 0} onClick={() => onPage(data.page - 1)}>Trang trước</button>
+      <span>Trang {data.page + 1} / {data.totalPages}</span>
+      <button type="button" className="button-quiet" disabled={data.page + 1 >= data.totalPages} onClick={() => onPage(data.page + 1)}>Trang sau</button>
+    </nav>
   );
 }
 

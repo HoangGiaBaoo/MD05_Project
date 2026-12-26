@@ -21,6 +21,10 @@ export class ApiError extends Error {
 
 export type Page<T> = { items: T[]; page: number; size: number; totalItems: number; totalPages: number };
 
+/** Ghép query string, bỏ tham số trống. */
+export const query = (params: Record<string, string | number | undefined>) =>
+  new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString();
+
 // sessionStorage: đóng tab là hết phiên, hợp với máy dùng chung ở quầy.
 const TOKEN_KEY = 'hospital.token';
 export const tokenStore = {
@@ -34,13 +38,14 @@ export const setSessionExpiredHandler = (handler: () => void) => {
   onSessionExpired = handler;
 };
 
-export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function api<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
   const token = tokenStore.get();
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
       method,
       headers: {
+        ...headers,
         ...(token && { Authorization: `Bearer ${token}` }),
         ...(body !== undefined && { 'Content-Type': 'application/json' }),
       },
