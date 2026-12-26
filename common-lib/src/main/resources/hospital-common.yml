@@ -27,6 +27,9 @@ spring:
   cloud.openfeign:
     circuitbreaker.enabled: true
     client.config.default: { connect-timeout: 1000, read-timeout: 2000 }
+  cloud.circuitbreaker.resilience4j:       # cách thử lại và ngắt mạch: FeignResilience
+    disable-thread-pool: true              # gọi ngay trên luồng của request: nhảy sang luồng khác là mất Correlation ID (MDC)
+    disable-time-limiter: true             # giới hạn mặc định 1 giây cắt ngang cả read-timeout lẫn các lần thử lại
 management:
   endpoints.web.exposure.include: health,info,prometheus
   endpoint.health.probes.enabled: true     # /actuator/health/readiness cho healthcheck của Docker

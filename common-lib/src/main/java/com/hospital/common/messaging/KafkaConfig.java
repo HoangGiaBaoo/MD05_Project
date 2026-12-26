@@ -4,6 +4,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.TopicPartition;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.client.circuitbreaker.NoFallbackAvailableException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -31,7 +32,7 @@ public class KafkaConfig {
 
     /**
      * Event xử lý lỗi: thử lại sau 1, 2, 4 giây rồi chuyển sang "<service>.dlt" để không chặn các event sau.
-     * Riêng lỗi do database chết thì thử mãi: event không có lỗi gì, đẩy sang DLT là tự đánh mất nó.
+     * Riêng lỗi do database hoặc service khác chết thì thử mãi: event không có lỗi gì, đẩy sang DLT là tự đánh mất nó.
      */
     @Bean
     DefaultErrorHandler kafkaErrorHandler(KafkaTemplate<?, ?> template, MeterRegistry metrics,
@@ -46,7 +47,7 @@ public class KafkaConfig {
             toDeadLetter.accept(event, error);
             deadLettered.increment();
         }, backOff);
-        handler.setBackOffFunction((event, error) -> databaseDown(error)
+        handler.setBackOffFunction((event, error) -> dependencyDown(error)
                 ? new FixedBackOff(3000, FixedBackOff.UNLIMITED_ATTEMPTS) : null);
         return handler;
     }
@@ -55,10 +56,10 @@ public class KafkaConfig {
         return service + ".dlt";
     }
 
-    private static boolean databaseDown(Throwable error) {
+    private static boolean dependencyDown(Throwable error) {
         for (Throwable t = error; t != null; t = t.getCause()) {
             if (t instanceof TransientDataAccessException || t instanceof DataAccessResourceFailureException
-                    || t instanceof CannotCreateTransactionException) return true;
+                    || t instanceof CannotCreateTransactionException || t instanceof NoFallbackAvailableException) return true;
         }
         return false;
     }

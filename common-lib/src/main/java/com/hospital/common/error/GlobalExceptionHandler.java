@@ -3,6 +3,7 @@ package com.hospital.common.error;
 import com.hospital.common.api.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.cloud.client.circuitbreaker.NoFallbackAvailableException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -58,6 +59,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler
     ResponseEntity<ApiResponse<Void>> stale(OptimisticLockingFailureException e) {
         return body(ErrorCode.INVALID_STATE, "Dữ liệu vừa được người khác thay đổi, vui lòng tải lại", null);
+    }
+
+    /** Service phụ thuộc không trả lời: thử lại hết lượt, hoặc mạch đang ngắt. Không trả dữ liệu đoán để "cho qua". */
+    @ExceptionHandler
+    ResponseEntity<ApiResponse<Void>> dependencyDown(NoFallbackAvailableException e) {
+        log.warn("Dependency call failed: {}", String.valueOf(e.getCause()));
+        return body(ErrorCode.DEPENDENCY_UNAVAILABLE, "Chức năng này tạm thời gián đoạn, vui lòng thử lại sau ít phút", null);
     }
 
     @ExceptionHandler
