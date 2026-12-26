@@ -109,7 +109,9 @@ doctor-service giữ cờ "đã đặt" thì đặt lịch thành giao dịch ph
 - OpenFeign, địa chỉ lấy từ `app.clients.<service>` (biến môi trường), ví dụ `http://doctor-service:8083`.
 - Service gọi tự ký JWT ngắn hạn vai trò `SERVICE`. `/internal/**` chỉ nhận vai trò này; gateway **không có route**
   `/internal` và **từ chối** token vai trò `SERVICE` đi từ ngoài vào.
-- Timeout kết nối 1 s, đọc 2 s. **Chỉ thử lại với GET**, tối đa 2 lần. Circuit breaker (Resilience4j) bỏ qua lỗi 4xx.
+- Timeout kết nối 1 s, đọc 2 s. **Chỉ thử lại với GET**, tối đa 2 lần. Circuit breaker (Resilience4j) bỏ qua lỗi 4xx; 5 lượt gọi mà hỏng
+  một nửa thì ngắt 10 giây. Cấu hình chung ở `FeignResilience`, chạy ngay trên luồng của request để không mất Correlation ID.
+- `/internal/**` trả thẳng DTO, không bọc `ApiResponse`, và chỉ trả trường bên gọi cần (`/internal/users/{id}`: id, họ tên).
 - Hết cách ⇒ 503 `DEPENDENCY_UNAVAILABLE`. Không trả dữ liệu giả để "cho qua".
 - Không gọi REST khi đang mở transaction.
 
@@ -133,8 +135,8 @@ Mỗi service nhận là một consumer group, có một dead-letter topic `<ser
 2. `OutboxRelay` (500 ms) lấy event chưa gửi bằng `FOR UPDATE SKIP LOCKED`, chờ Kafka xác nhận đã lưu (`acks=all`) rồi
    mới ghi `published_at`. Kafka chết ⇒ event nằm lại DB, sống lại thì gửi tiếp.
 3. `EventConsumer.handleOnce` mở transaction: chèn `processed_events(event_id)`; đã có ⇒ bỏ qua; chưa có ⇒ xử lý. Giao trùng không gây tác dụng trùng.
-4. Xử lý lỗi ⇒ thử lại sau 1, 2, 4 giây ⇒ vào `<service>.dlt`, có cảnh báo. Riêng lỗi do database chết thì thử lại mãi: event không
-   có lỗi gì, đẩy sang DLT là tự đánh mất nó.
+4. Xử lý lỗi ⇒ thử lại sau 1, 2, 4 giây ⇒ vào `<service>.dlt`, có cảnh báo. Riêng lỗi do database hoặc service khác chết thì thử lại
+   mãi: event không có lỗi gì, đẩy sang DLT là tự đánh mất nó.
 5. Service chạy lần đầu đọc từ đầu topic (`auto-offset-reset: earliest`); event giữ 7 ngày.
 
 Header message: `eventId` (chống lặp), `eventType`, `X-Correlation-Id` (nối log bên nhận với request gốc). Vì Kafka lưu message nhiều

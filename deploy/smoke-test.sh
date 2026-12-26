@@ -29,6 +29,12 @@ AUTH=(-H "Authorization: Bearer $TOKEN")
 
 expect 200 "web: trang đăng nhập"         "/login"
 expect 200 "identity: tôi là ai"          "/api/v1/users/me"       "${AUTH[@]}"
+# Hồ sơ do event tạo ra (identity → Kafka → patient). Lần đầu có patient-service thì chờ nó đọc xong các event cũ.
+for _ in $(seq 10); do
+  [ "$("${CURL[@]}" -o /dev/null -w '%{http_code}' "${AUTH[@]}" "$BASE/api/v1/patients/me")" = 404 ] || break
+  sleep 3
+done
+expect 200 "patient: hồ sơ của tôi"       "/api/v1/patients/me"    "${AUTH[@]}"
 expect 401 "không token thì bị chặn"      "/api/v1/users/me"
 expect 403 "sai vai trò thì bị chặn"      "/api/v1/users"          "${AUTH[@]}"
 expect 404 "/internal không lộ ra ngoài"  "/internal/users"        "${AUTH[@]}"

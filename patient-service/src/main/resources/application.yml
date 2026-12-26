@@ -1,0 +1,13 @@
+server.port: 8082
+spring:
+  application.name: patient-service
+  config.import:
+    - classpath:hospital-common.yml
+    - optional:file:./.env[.properties]    # chạy từ IntelliJ (thư mục gốc) hoặc bootRun (thư mục module); container không có file này
+    - optional:file:../.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/patient_db
+    username: patient
+    password: ${PATIENT_DB_PASSWORD}
+app:
+  clients.identity-service: ${IDENTITY_SERVICE_URL:http://localhost:8081}

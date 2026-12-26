@@ -93,6 +93,7 @@ services:
       HEALTH_PORT: "8090"                      # actuator của gateway nằm ở cổng riêng
       JAVA_TOOL_OPTIONS: *java-options
       IDENTITY_SERVICE_URL: http://identity-service:8081
+      PATIENT_SERVICE_URL: http://patient-service:8082
 
   identity-service:
     <<: *service
@@ -102,6 +103,15 @@ services:
       HEALTH_PORT: "8081"
       IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?}
       DEMO_PASSWORD: ${DEMO_PASSWORD:?}
+
+  patient-service:
+    <<: *service
+    image: ghcr.io/hoanggiabaoo/hospital-patient-service:${IMAGE_TAG:?}
+    environment:
+      <<: *env
+      HEALTH_PORT: "8082"
+      PATIENT_DB_PASSWORD: ${PATIENT_DB_PASSWORD:?}
+      IDENTITY_SERVICE_URL: http://identity-service:8081
 
 networks:
   edge:

@@ -164,6 +164,19 @@ class IdentityApiIT {
     }
 
     @Test
+    void serviceKhacHoiThiChiTraIdVaHoTen() {
+        String email = newEmail();
+        String id = register(email, PASSWORD).body().at("/data/id").asString();
+        String service = issuer.issue("patient-service", "SERVICE", Duration.ofMinutes(1)).value();
+
+        var summary = call(HttpMethod.GET, "/internal/users/" + id, service, null);
+        assertThat(summary.body().at("/fullName").asString()).isEqualTo("Bệnh nhân Test");
+        assertThat(summary.body().propertyNames()).containsExactlyInAnyOrder("id", "fullName");
+        assertThat(call(HttpMethod.GET, "/internal/users/" + UUID.randomUUID(), service, null).status()).isEqualTo(404);
+        assertThat(call(HttpMethod.GET, "/internal/users/" + id, token(ADMIN), null).status()).isEqualTo(403);
+    }
+
+    @Test
     void adminTaoNhanVienVaLocTheoVaiTro() {
         String email = newEmail();
         var staff = Map.of("fullName", "Bác sĩ Demo", "email", email, "password", PASSWORD, "role", "DOCTOR");
