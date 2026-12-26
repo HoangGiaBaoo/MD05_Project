@@ -32,6 +32,7 @@ public class Appointment {
     @Enumerated(EnumType.STRING)
     private AppointmentStatus status;
     private String cancelReason;
+    private Instant slotTakenAt;   // khi đặt, hoặc lần đổi giờ gần nhất
     private Instant createdAt;
     @Version
     private Long version;        // kiểu Long, để null: JPA biết đây là bản ghi mới dù id đã có sẵn
@@ -47,6 +48,7 @@ public class Appointment {
         a.startAt = startAt;
         a.endAt = endAt;
         a.status = AppointmentStatus.PENDING;
+        a.slotTakenAt = now;
         a.createdAt = now;
         return a;
     }
@@ -57,10 +59,11 @@ public class Appointment {
     }
 
     /** Đổi giờ thì phải xác nhận lại. Lịch đang chờ xác nhận vẫn là chờ xác nhận. */
-    public void reschedule(Instant newStartAt, Instant newEndAt) {
+    public void reschedule(Instant newStartAt, Instant newEndAt, Instant now) {
         if (status != AppointmentStatus.PENDING) moveTo(AppointmentStatus.PENDING);
         startAt = newStartAt;
         endAt = newEndAt;
+        slotTakenAt = now;
     }
 
     public void cancel(String reason) {

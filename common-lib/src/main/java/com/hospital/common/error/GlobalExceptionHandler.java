@@ -8,6 +8,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.ServletRequestBindingException;
@@ -43,9 +44,19 @@ public class GlobalExceptionHandler {
         return body(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy", null);
     }
 
+    /** Method nào có thêm ràng buộc trên header hay tham số thì Spring báo cả lỗi của body bằng exception này, không phải cái ở trên. */
+    @ExceptionHandler
+    ResponseEntity<ApiResponse<Void>> invalidArguments(HandlerMethodValidationException e) {
+        var errors = e.getParameterValidationResults().stream()
+                .flatMap(result -> result.getResolvableErrors().stream().map(error -> new ApiResponse.FieldError(
+                        error instanceof FieldError field ? field.getField() : result.getMethodParameter().getParameterName(),
+                        error.getDefaultMessage()))).toList();
+        return body(ErrorCode.VALIDATION_ERROR, "Dữ liệu gửi lên chưa hợp lệ", errors);
+    }
+
     /** JSON hỏng, sai kiểu tham số, thiếu tham số: lỗi của người gọi, không phải lỗi hệ thống. */
     @ExceptionHandler({HttpMessageNotReadableException.class, TypeMismatchException.class,
-            ServletRequestBindingException.class, HandlerMethodValidationException.class})
+            ServletRequestBindingException.class})
     ResponseEntity<ApiResponse<Void>> unreadable(Exception e) {
         return body(ErrorCode.VALIDATION_ERROR, "Dữ liệu gửi lên chưa hợp lệ", null);
     }

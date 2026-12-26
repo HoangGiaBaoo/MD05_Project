@@ -39,11 +39,11 @@ class AppointmentStatusTest {
     @Test
     void doiGioThiPhaiXacNhanLai() {
         var a = booked();
-        a.reschedule(START.plusSeconds(1800), START.plusSeconds(3600));
+        a.reschedule(START.plusSeconds(1800), START.plusSeconds(3600), BEFORE);
         assertThat(a.getStatus()).as("đang chờ thì vẫn chờ").isEqualTo(PENDING);
 
         a.confirm(BEFORE);
-        a.reschedule(START, START.plusSeconds(1800));
+        a.reschedule(START, START.plusSeconds(1800), BEFORE);
         assertThat(a.getStatus()).isEqualTo(PENDING);
         assertThat(a.getStartAt()).isEqualTo(START);
     }
@@ -54,7 +54,7 @@ class AppointmentStatusTest {
         a.cancel("bận việc");
         assertThat(a.getStatus()).isEqualTo(CANCELLED);
         assertInvalid(() -> a.confirm(BEFORE));
-        assertInvalid(() -> a.reschedule(START.plusSeconds(1800), START.plusSeconds(3600)));
+        assertInvalid(() -> a.reschedule(START.plusSeconds(1800), START.plusSeconds(3600), BEFORE));
         assertInvalid(() -> a.cancel("lần nữa"));
         assertThat(a.getStartAt()).as("đổi giờ hỏng thì giờ cũ còn nguyên").isEqualTo(START);
     }

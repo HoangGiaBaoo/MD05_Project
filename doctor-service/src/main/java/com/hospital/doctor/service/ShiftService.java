@@ -31,7 +31,7 @@ import java.util.UUID;
 @Slf4j
 @Service
 public class ShiftService {
-    record ShiftCancelled(UUID doctorId, Instant startAt, Instant endAt) {}
+    record ShiftCancelled(UUID doctorId, Instant startAt, Instant endAt, Instant cancelledAt) {}
 
     private final WorkShiftRepository shifts;
     private final DoctorRepository doctors;
@@ -89,9 +89,10 @@ public class ShiftService {
     public ShiftResponse cancel(UUID shiftId) {
         var shift = shifts.findByIdForUpdate(shiftId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy ca làm việc"));
-        shift.cancel(clock.instant());
+        var now = clock.instant();
+        shift.cancel(now);
         outbox.append("doctor.shift-cancelled", shift.getDoctorId(),
-                new ShiftCancelled(shift.getDoctorId(), shift.getStartAt(), shift.getEndAt()));
+                new ShiftCancelled(shift.getDoctorId(), shift.getStartAt(), shift.getEndAt(), now));
         log.info("Shift cancelled shiftId={} doctorId={}", shiftId, shift.getDoctorId());
         return ShiftResponse.of(shift);
     }

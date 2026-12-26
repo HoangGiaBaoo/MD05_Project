@@ -22,8 +22,10 @@ public interface AppointmentRepository extends JpaRepository<Appointment, UUID>,
     Optional<Appointment> findByIdForUpdate(UUID id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select a from Appointment a where a.doctorId = :doctorId and a.startAt >= :from and a.startAt < :to and a.status in :statuses")
-    List<Appointment> findInRangeForUpdate(UUID doctorId, Instant from, Instant to, Collection<AppointmentStatus> statuses);
+    @Query("""
+            select a from Appointment a where a.doctorId = :doctorId and a.startAt >= :from and a.startAt < :to
+            and a.slotTakenAt < :takenBefore and a.status in :statuses""")
+    List<Appointment> findInRangeForUpdate(UUID doctorId, Instant from, Instant to, Instant takenBefore, Collection<AppointmentStatus> statuses);
 
     @Query("select a.startAt from Appointment a where a.doctorId = :doctorId and a.startAt in :candidates and a.status in :statuses")
     Set<Instant> findTaken(UUID doctorId, Collection<Instant> candidates, Collection<AppointmentStatus> statuses);

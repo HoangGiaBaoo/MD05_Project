@@ -8,6 +8,7 @@ create table appointments (
     end_at        timestamptz  not null,
     status        varchar(20)  not null check (status in ('PENDING','CONFIRMED','COMPLETED','CANCELLED','NO_SHOW')),
     cancel_reason varchar(500),
+    slot_taken_at timestamptz  not null,       -- lúc bắt đầu giữ khung giờ hiện tại: khi đặt, hoặc lần đổi giờ gần nhất
     created_at    timestamptz  not null,
     version       bigint       not null default 0,
     check (end_at > start_at)

@@ -15,7 +15,7 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 class DoctorEventListener {
-    record ShiftCancelled(UUID doctorId, Instant startAt, Instant endAt) {}
+    record ShiftCancelled(UUID doctorId, Instant startAt, Instant endAt, Instant cancelledAt) {}
 
     private final EventConsumer events;
     private final AppointmentWriter writer;
@@ -26,7 +26,7 @@ class DoctorEventListener {
         events.handleOnce(message, (type, body) -> {
             if (!"doctor.shift-cancelled".equals(type)) return;
             var shift = json.readValue(body, ShiftCancelled.class);
-            writer.cancelForShift(shift.doctorId(), shift.startAt(), shift.endAt());
+            writer.cancelForShift(shift.doctorId(), shift.startAt(), shift.endAt(), shift.cancelledAt());
         });
     }
 }

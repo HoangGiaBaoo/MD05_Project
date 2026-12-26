@@ -89,7 +89,7 @@ public class AppointmentWriter {
         if (oldStartAt.equals(slot.startAt())) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Giờ khám mới trùng với giờ hiện tại");
         }
-        a.reschedule(slot.startAt(), slot.endAt());
+        a.reschedule(slot.startAt(), slot.endAt(), clock.instant());
         requireEnoughNotice(caller, oldStartAt);
         flushOrTranslate(a);
         outbox.append("appointment.rescheduled", id,
@@ -115,10 +115,14 @@ public class AppointmentWriter {
         return AppointmentResponse.of(a);
     }
 
-    /** Ca làm việc bị hủy: hủy mọi lịch chưa khám trong ca, mỗi lịch một event để từng bệnh nhân được báo. */
+    /**
+     * Ca làm việc bị hủy: hủy mọi lịch chưa khám trong ca, mỗi lịch một event để từng bệnh nhân được báo.
+     * Chỉ tính lịch giữ chỗ từ trước lúc hủy ca: event có thể tới muộn, khi ca đã được mở lại và có người đặt.
+     */
     @Transactional
-    public void cancelForShift(UUID doctorId, Instant from, Instant to) {
-        var affected = appointments.findInRangeForUpdate(doctorId, from, to, List.of(AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED));
+    public void cancelForShift(UUID doctorId, Instant from, Instant to, Instant cancelledAt) {
+        var affected = appointments.findInRangeForUpdate(doctorId, from, to, cancelledAt,
+                List.of(AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED));
         for (var a : affected) {
             a.cancel("Bác sĩ hủy ca làm việc");
             publish("appointment.cancelled", a, null);

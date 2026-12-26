@@ -150,7 +150,9 @@ class DoctorApiIT {
                 });
                 return !bodies.isEmpty();
             });
-            assertThat(json.readTree(bodies.getFirst()).at("/startAt").asString()).isEqualTo(DAY + "T01:00:00Z");
+            var event = json.readTree(bodies.getFirst());
+            assertThat(event.at("/startAt").asString()).isEqualTo(DAY + "T01:00:00Z");
+            assertThat(event.propertyNames()).containsExactlyInAnyOrder("doctorId", "startAt", "endAt", "cancelledAt");
         }
         assertThat(jdbc.sql("select count(*) from outbox_events where aggregate_id = ?").param(id).query(Long.class).single()).isEqualTo(1);
     }

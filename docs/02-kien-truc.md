@@ -124,7 +124,7 @@ Mỗi service nhận là một consumer group, có một dead-letter topic `<ser
 | Event | Phát | Nhận | Payload |
 |---|---|---|---|
 | `user.patient-registered` | identity | patient | userId |
-| `doctor.shift-cancelled` | doctor | appointment | doctorId, startAt, endAt |
+| `doctor.shift-cancelled` | doctor | appointment | doctorId, startAt, endAt, cancelledAt |
 | `appointment.booked` / `.confirmed` / `.cancelled` | appointment | notification | appointmentId, patientId, doctorId, startAt |
 | `appointment.rescheduled` | appointment | notification | như trên + oldStartAt |
 | `examination.completed` | examination | appointment, billing, notification | examinationId, appointmentId, patientId, doctorId, items[{code, quantity}] |

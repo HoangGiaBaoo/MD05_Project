@@ -107,6 +107,8 @@ class AppointmentApiIT extends AppointmentIT {
         var changed = Map.of("doctorId", doctorId, "startAt", at("02:00"));
         assertThat(call(HttpMethod.POST, "/api/v1/appointments", mine, changed, "Idempotency-Key", key).code()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
         assertThat(post("/api/v1/appointments", mine, request).status()).as("thiếu Idempotency-Key").isEqualTo(400);
+        var empty = call(HttpMethod.POST, "/api/v1/appointments", mine, Map.of(), "Idempotency-Key", key);
+        assertThat(empty.body().at("/errors").valueStream().map(e -> e.at("/field").asString())).containsExactlyInAnyOrder("doctorId", "startAt");
     }
 
     @Test
@@ -143,8 +145,7 @@ class AppointmentApiIT extends AppointmentIT {
         String afterShift = book(token("PATIENT", UUID.randomUUID()), doctorId, at("02:00")).id();
         post("/api/v1/appointments/" + confirmed + "/confirm", desk, null);
 
-        var payload = Map.of("doctorId", doctorId, "startAt", at("01:00"), "endAt", at("02:00"));
-        tx.executeWithoutResult(s -> outbox.append("doctor.shift-cancelled", doctorId, payload));
+        shiftCancelled("01:00", "02:00", Instant.now());
         Awaitility.await().atMost(Duration.ofSeconds(40)).until(() -> status(inShift, desk).equals("CANCELLED"));
 
         assertThat(status(confirmed, desk)).isEqualTo("CANCELLED");
@@ -152,10 +153,29 @@ class AppointmentApiIT extends AppointmentIT {
 
         jdbc.sql("update outbox_events set published_at = null where event_type = 'doctor.shift-cancelled' and aggregate_id = ?")
                 .param(doctorId.toString()).update();
-        var other = Map.of("doctorId", doctorId, "startAt", at("02:00"), "endAt", at("02:30"));
-        tx.executeWithoutResult(s -> outbox.append("doctor.shift-cancelled", doctorId, other));
+        shiftCancelled("02:00", "02:30", Instant.now());
         Awaitility.await().atMost(Duration.ofSeconds(40)).until(() -> status(afterShift, desk).equals("CANCELLED"));
         assertThat(events("appointment.cancelled", inShift)).isEqualTo(1);
+    }
+
+    /**
+     * Kafka chết lúc hủy ca, rồi ca được mở lại và có người đặt. Event tới muộn chỉ được hủy lịch giữ chỗ từ trước khi ca bị
+     * hủy; lịch đổi giờ sang đây sau đó cũng là giữ chỗ mới, dù được tạo từ lâu.
+     */
+    @Test
+    void eventHuyCaToiMuonKhongHuyLichDatOCaMoLai() {
+        String desk = token("RECEPTIONIST", UUID.randomUUID());
+        String mine = token("PATIENT", patientId);
+        String old = book(token("PATIENT", UUID.randomUUID()), doctorId, at("01:00")).id();
+        String moved = book(mine, doctorId, at("02:30")).id();
+        Instant cancelledAt = Instant.now();
+        post("/api/v1/appointments/" + moved + "/reschedule", mine, Map.of("startAt", at("01:30")));
+        String fresh = book(token("PATIENT", UUID.randomUUID()), doctorId, at("02:00")).id();
+
+        shiftCancelled("01:00", "02:30", cancelledAt);
+        Awaitility.await().atMost(Duration.ofSeconds(40)).until(() -> status(old, desk).equals("CANCELLED"));
+        assertThat(status(moved, desk)).isEqualTo("PENDING");
+        assertThat(status(fresh, desk)).isEqualTo("PENDING");
     }
 
     @Test
@@ -202,6 +222,12 @@ class AppointmentApiIT extends AppointmentIT {
 
     private String status(String id, String token) {
         return get("/api/v1/appointments/" + id, token).text("/data/appointment/status");
+    }
+
+    /** Mượn outbox của chính service này để gửi event giống hệt event của doctor-service. */
+    private void shiftCancelled(String from, String to, Instant cancelledAt) {
+        var payload = Map.of("doctorId", doctorId, "startAt", at(from), "endAt", at(to), "cancelledAt", cancelledAt);
+        tx.executeWithoutResult(s -> outbox.append("doctor.shift-cancelled", doctorId, payload));
     }
 
     /** Không chờ được tới giờ khám thật nên dời giờ hẹn trong database. */
