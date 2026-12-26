@@ -6,8 +6,10 @@ set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 BASE="${1:-http://localhost}"
 env_of() { sed -n "s/^$1=//p" .env 2>/dev/null | head -1; }
-SMOKE_EMAIL="${SMOKE_EMAIL:-benhnhan01@example.com}"
-SMOKE_PASSWORD="${SMOKE_PASSWORD:-$(env_of DEMO_PASSWORD)}"
+# Trên server dùng một tài khoản riêng, email không công bố: tài khoản demo thì ai cũng biết, gõ sai 5 lần là khóa được nó và mọi
+# lần triển khai đều đỏ. Không khai trong .env (máy dev) thì dùng tài khoản demo.
+SMOKE_EMAIL="$(env_of SMOKE_EMAIL)"; SMOKE_EMAIL="${SMOKE_EMAIL:-benhnhan01@example.com}"
+SMOKE_PASSWORD="$(env_of SMOKE_PASSWORD)"; SMOKE_PASSWORD="${SMOKE_PASSWORD:-$(env_of DEMO_PASSWORD)}"
 FAILED=0
 # Thử lại khi gặp 5xx hoặc quá giờ: một lần trục trặc thoáng qua không đáng để lùi cả bản. Lỗi thật thì thử lại vẫn lỗi.
 CURL=(curl -s -m 10 --retry 2 --retry-delay 3 --retry-connrefused)
