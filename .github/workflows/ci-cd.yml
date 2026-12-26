@@ -166,6 +166,7 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ssh server 'mkdir -p hospital'
-          scp -qr deploy/* server:hospital/
-          printf '%s' "$GHCR_TOKEN" | ssh server "bash hospital/deploy.sh $GITHUB_SHA $GITHUB_ACTOR"
+          # Chép vào thư mục chờ; deploy.sh giữ được khóa rồi mới đưa vào dùng.
+          ssh server 'rm -rf hospital/incoming && mkdir -p hospital/incoming'
+          scp -qr deploy/* server:hospital/incoming/
+          printf '%s' "$GHCR_TOKEN" | ssh server "bash hospital/incoming/deploy.sh $GITHUB_SHA $GITHUB_ACTOR"
