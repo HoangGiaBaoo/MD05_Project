@@ -50,7 +50,7 @@ public class User {
 
     public void loginFailed(int maxFailures, Duration lockDuration, Instant now) {
         failedLogins++;
-        if (failedLogins >= maxFailures) {
+        if (failedLogins > maxFailures) {
             lockedUntil = now.plus(lockDuration);
             failedLogins = 0;       // hết hạn khóa thì được đủ số lần thử mới
         }
