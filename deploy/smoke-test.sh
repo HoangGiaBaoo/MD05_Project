@@ -35,6 +35,7 @@ for _ in $(seq 10); do
   sleep 3
 done
 expect 200 "patient: hồ sơ của tôi"       "/api/v1/patients/me"    "${AUTH[@]}"
+expect 200 "doctor: danh sách bác sĩ"     "/api/v1/doctors?size=1" "${AUTH[@]}"
 expect 401 "không token thì bị chặn"      "/api/v1/users/me"
 expect 403 "sai vai trò thì bị chặn"      "/api/v1/users"          "${AUTH[@]}"
 expect 404 "/internal không lộ ra ngoài"  "/internal/users"        "${AUTH[@]}"

@@ -1,0 +1,14 @@
+server.port: 8083
+spring:
+  application.name: doctor-service
+  config.import:
+    - classpath:hospital-common.yml
+    - optional:file:./.env[.properties]    # chạy từ IntelliJ (thư mục gốc) hoặc bootRun (thư mục module); container không có file này
+    - optional:file:../.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/doctor_db
+    username: doctor
+    password: ${DOCTOR_DB_PASSWORD}
+app:
+  shifts.max-query-days: 62                # xem ca làm việc tối đa hai tháng một lần
+  demo.shift-days: 14                      # tự xếp ca cho bác sĩ demo trong ngần này ngày tới (DemoShifts); 0 = tắt
