@@ -4,7 +4,7 @@ Kế thừa cách làm đã chạy thật ở CDTH-QLTT (GitHub Actions → GHCR
 lùi phiên bản khi hai lần deploy chồng nhau) và thiết kế lại cho nhiều service: ma trận image, quét Trivy, smoke test,
 **rollback tự động**, tách stack giám sát.
 
-> Đã có thật: §3 CI, §4 image, §6 compose (web, gateway, identity). Còn lại là thiết kế; viết xong mục nào thì sửa mục đó cho khớp.
+> Đã có thật: §3 CI, §4 image, §5 CD, §6 compose (web, gateway, identity). Còn lại là thiết kế; viết xong mục nào thì sửa mục đó cho khớp.
 
 ## 1. Tổng quan
 
@@ -37,7 +37,7 @@ Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh)
 | `integration-test` | `./gradlew integrationTest` | Runner Ubuntu có sẵn Docker cho Testcontainers; upload báo cáo |
 | `images` | ma trận theo service đã có (hiện là web, gateway, identity): build (`load: true`) → Trivy → push | `needs` hai job trên. Chỉ push khi là `main`; SHA đã có image thì không ghi đè |
 | `ci-ok` | Đỏ nếu một trong ba job trên không thành công | Check duy nhất branch protection yêu cầu: mỗi service trong ma trận là một check riêng, thêm service mà quên khai báo là hở |
-| `deploy` (GĐ 3, chưa có) | §5 | Chỉ `main`; `concurrency: deploy-production`, `cancel-in-progress: false` |
+| `deploy` | §5 | Chỉ `main`; nhóm `deploy-production`, không hủy lượt đang chạy, `queue: max` để không mất lượt đang chờ |
 
 - PR: push mới hủy lượt cũ. `main`: mỗi commit một nhóm `concurrency`, để merge liên tiếp không làm mất image của commit ở giữa.
 - `permissions: contents: read` ở đầu file; chỉ job `images` có `packages: write`.
@@ -63,24 +63,25 @@ Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh)
 
 | File | Nguồn |
 |---|---|
-| `docker-compose.yml`, `docker-compose.observability.yml`, `deploy.sh`, `smoke-test.sh`, thư mục cấu hình | CI chép từ `deploy/` mỗi lần — sửa trong repo, không sửa trên server |
+| `docker-compose.yml`, `deploy.sh`, `smoke-test.sh`, `postgres/` (GĐ 6 thêm `docker-compose.observability.yml`) | CI chép từ `deploy/` mỗi lần — sửa trong repo, không sửa trên server |
 | `.env` | Sinh **trên server**, quyền 600, không có trong repo hay GitHub: mật khẩu từng DB, `JWT_SECRET`, `DEMO_PASSWORD`, Grafana |
 | `.release` | SHA đang chạy tốt gần nhất — chỉ ghi **sau khi** smoke test đạt |
-| `.release-compose.yml` | Bản compose đi cùng `.release`, để lùi được cả khi lỗi nằm trong chính file compose mới |
+| `.release-files/` | Compose và smoke test đi cùng `.release`. Lỗi có thể nằm trong chính compose mới; còn smoke test mới thì đòi cả service mà bản cũ chưa có |
 | `releases.log` | Nhật ký mỗi lần triển khai và rollback — minh chứng cho kịch bản 6 |
 
-GitHub Secrets chỉ có `DEPLOY_SSH_KEY`; host ở Variables. Khóa host ghi sẵn trong `deploy/known_hosts` (không `ssh-keyscan` lúc chạy).
-Token GHCR là `GITHUB_TOKEN` của lần chạy, đi qua stdin.
+GitHub chỉ giữ một bí mật là `DEPLOY_SSH_KEY`, đặt trong environment `production` mà **chỉ nhánh `main` dùng được**: workflow sửa ở nhánh khác không đọc được khóa.
+Host ở Variables (`DEPLOY_HOST`). Khóa host ghi sẵn trong `deploy/known_hosts` (không `ssh-keyscan` lúc chạy). Token GHCR là `GITHUB_TOKEN` của
+lần chạy, đi qua stdin, nằm trong thư mục tạm và bị xóa khi script kết thúc.
 
 ### `deploy.sh <sha>` làm gì
 
 1. `flock` để không có hai lần chạy chồng nhau. Đọc `.release` → `PREV`.
-2. `docker compose pull` các image của ta, thử lại 3 lần. Hỏng ở đây ⇒ thoát, **chưa đụng** container nào.
+2. Kiểm compose và `.env` đọc được, rồi kéo các image của ta, thử lại 3 lần. Hỏng ở đây ⇒ trả lại file cũ và thoát, **chưa đụng** container nào.
 3. `IMAGE_TAG=<sha> docker compose up -d --wait --wait-timeout 300` — chờ mọi healthcheck `healthy`.
-4. `smoke-test.sh`, đi từ Nginx qua gateway như người dùng: trang web mở được, đăng nhập tài khoản demo → danh sách bác sĩ, hồ sơ, lịch hẹn, kết quả khám, hóa đơn,
-   thông báo đều phải 200 (chạm đủ 7 service) → không token phải 401 → `/internal/**`, `/actuator/**` phải 404. **Chỉ đọc**, không để lại dữ liệu rác.
+4. `smoke-test.sh`, đi từ Nginx qua gateway như người dùng: trang web mở được, đăng nhập tài khoản demo → 200, không token → 401, sai vai trò → 403,
+   `/internal/**` và `/actuator/**` → 404. **Chỉ đọc**, không để lại dữ liệu rác. Mỗi service thêm vào phải có một dòng ở đây.
 5. Đạt ⇒ ghi `.release`, dọn image cũ nhưng **giữ 3 bản gần nhất** để rollback không phải tải lại.
-6. Hỏng ở 3 hoặc 4 ⇒ in log service lỗi → chạy lại bước 3–4 với `PREV` → thoát mã 1. Job đỏ dù hệ thống đã sống lại.
+6. Hỏng ở 3 hoặc 4 ⇒ in log service lỗi → trả lại `.release-files` → chạy lại bước 3–4 với `PREV` → thoát mã 1. Job đỏ dù hệ thống đã sống lại.
 
 Trước khi deploy, workflow so SHA với `.release`: server đang chạy bản mới hơn (là con cháu của commit này) thì bỏ qua.
 
@@ -96,7 +97,20 @@ Rollback **chỉ lùi image, không lùi database**. Vì vậy mọi migration p
 
 Event cũng vậy: chỉ thêm trường, bên nhận bỏ qua trường lạ.
 
-SHA để rollback phải là commit có image: commit chỉ đổi tài liệu không build nên không có.
+Lùi bằng tay: Actions › **Rollback** › Run workflow › dán SHA. SHA phải là commit có image (commit chỉ đổi tài liệu không build nên không có) và đã có
+`deploy/smoke-test.sh`, tức là từ GĐ 3 trở đi.
+
+### Đã diễn tập trên server, 26/12/2026
+
+| Tình huống | Kết quả |
+|---|---|
+| Triển khai lần đầu | 128 giây, phần lớn là tải image |
+| Tag không phải SHA · SHA không có image · compose sai cú pháp | Từ chối, container đang chạy không bị đụng tới |
+| Hai lần deploy chồng nhau | Lần sau bị từ chối |
+| Container `unhealthy` | Tự lùi, 65 giây từ lúc bắt đầu tới lúc bản cũ chạy lại |
+| Mọi container healthy nhưng smoke test hỏng | Tự lùi, smoke test cũng về bản cũ |
+
+Mỗi service chỉ chạy một container nên lúc thay bản web gián đoạn khoảng nửa phút trở lại; deploy không phải zero-downtime.
 
 ## 6. Docker Compose
 
@@ -167,7 +181,7 @@ VPS Ubuntu 24.04, **2 vCPU / 6 GB RAM / 40 GB đĩa**, 2 GB swap — chính là 
 - **QLTT và torano phải dừng** vì cùng giữ cổng 80. Đã dừng cả hai, cùng `nginx-8080`, `nginx-8081`, ngày 26/12/2026; dữ liệu còn nguyên trong volume.
   Bật lại: `cd ~/qltt` hoặc `cd ~/torano` rồi `docker compose start`. Push lên `main` của một trong hai repo đó sẽ tự bật nó lại và chiếm cổng 80.
 - Đo lại ở GĐ 6. Vẫn chật thì tắt Kibana khi không dùng (`docker compose stop kibana`): log vẫn được gom, bật lại là tra được.
-- **Mở rộng đĩa trước**: ổ 40 GB nhưng phân vùng mới 20 GB, còn trống 7,8 GB, không đủ cho image của Elasticsearch, Kibana và các bản để rollback.
+- **Mở rộng đĩa trước**: ổ 40 GB nhưng phân vùng mới 20 GB, còn trống 4,5 GB (26/12/2026), không đủ cho image của Elasticsearch, Kibana và các bản để rollback.
   `sda2` là phân vùng cuối nên mở được khi máy đang chạy: `sudo growpart /dev/sda 2` rồi `sudo resize2fs /dev/sda2`. Chụp snapshot trước.
 
 Máy dev: Docker Desktop giới hạn 4 GB, đủ cho PostgreSQL, Kafka và Testcontainers. Không chạy cả EFK trên máy dev.
