@@ -1,5 +1,5 @@
 # PR:        quality + integration-test + build & quét image (không push)
-# push main: như trên → push GHCR theo commit SHA. Bước deploy thêm ở giai đoạn 3.
+# push main: như trên → push GHCR theo commit SHA → deploy → smoke test → tự rollback nếu hỏng.
 name: CI/CD
 
 on:
@@ -124,3 +124,49 @@ jobs:
         run: |
           echo "quality, integration-test, images: $RESULTS"
           [ "$RESULTS" = "success success success" ]
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: read
+    environment:
+      name: production   # chỉ nhánh main dùng được, nên workflow ở nhánh khác không đọc được khóa SSH
+      url: http://${{ vars.DEPLOY_HOST }}
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false   # hủy giữa chừng là bỏ server ở trạng thái dở dang
+      queue: max                  # mặc định chỉ giữ một lượt chờ: commit cũ build chậm tới sau sẽ đẩy mất lượt của commit mới
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }   # cần lịch sử để so với commit server đang chạy
+      - name: Cấu hình SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy)
+          cp deploy/known_hosts ~/.ssh/known_hosts   # khóa host ghi sẵn trong repo, không ssh-keyscan
+          printf 'Host server\n  HostName %s\n  User deploy\n  IdentityFile ~/.ssh/id_deploy\n  IdentitiesOnly yes\n  BatchMode yes\n  ServerAliveInterval 30\n' "$DEPLOY_HOST" > ~/.ssh/config
+      - name: Bỏ qua nếu server đang chạy bản mới hơn
+        id: check
+        run: |
+          running="$(ssh server 'cat hospital/.release 2>/dev/null || true')"
+          if [ -n "$running" ] && [ "$running" != "$GITHUB_SHA" ] \
+             && git merge-base --is-ancestor "$GITHUB_SHA" "$running" 2>/dev/null; then
+            echo "::notice::Server đang chạy $running, mới hơn commit này — bỏ qua"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Triển khai + smoke test (tự rollback nếu hỏng)
+        if: steps.check.outputs.skip != 'true'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Chép vào thư mục chờ; deploy.sh giữ được khóa rồi mới đưa vào dùng.
+          ssh server 'rm -rf hospital/incoming && mkdir -p hospital/incoming'
+          scp -qr deploy/* server:hospital/incoming/
+          printf '%s' "$GHCR_TOKEN" | ssh server "bash hospital/incoming/deploy.sh $GITHUB_SHA $GITHUB_ACTOR"

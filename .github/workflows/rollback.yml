@@ -1,0 +1,54 @@
+# Quay về một bản cũ bằng tay: Actions › Rollback › Run workflow › dán commit SHA.
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit SHA đủ 40 ký tự của bản muốn quay về (phải có image trên GHCR)
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: production
+      url: http://${{ vars.DEPLOY_HOST }}
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - name: Kiểm SHA và lấy file của bản cũ
+        env:   # đưa qua biến môi trường, không nhét thẳng inputs vào lệnh shell
+          SHA: ${{ inputs.sha }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || fail "SHA không hợp lệ, cần đủ 40 ký tự"
+          git merge-base --is-ancestor "$SHA" origin/main || fail "Commit này không nằm trên main"
+          git cat-file -e "$SHA:deploy/smoke-test.sh" || fail "Commit này có trước giai đoạn 3, chưa có smoke test để kiểm sau khi lùi"
+          # Compose và smoke test phải đúng bản với image; deploy.sh thì luôn dùng bản mới nhất.
+          mkdir incoming && cp deploy/deploy.sh incoming/
+          for f in docker-compose.yml smoke-test.sh; do git show "$SHA:deploy/$f" > "incoming/$f"; done
+      - name: Chạy deploy.sh với bản cũ
+        env:
+          SHA: ${{ inputs.sha }}
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy)
+          cp deploy/known_hosts ~/.ssh/known_hosts
+          printf 'Host server\n  HostName %s\n  User deploy\n  IdentityFile ~/.ssh/id_deploy\n  IdentitiesOnly yes\n  BatchMode yes\n  ServerAliveInterval 30\n' "$DEPLOY_HOST" > ~/.ssh/config
+          ssh server 'rm -rf hospital/incoming && mkdir -p hospital/incoming'
+          scp -q incoming/* server:hospital/incoming/
+          printf '%s' "$GHCR_TOKEN" | ssh server "bash hospital/incoming/deploy.sh $SHA $GITHUB_ACTOR"
+          echo "::warning::Lần merge kế tiếp sẽ triển khai lại cả code của bản hỏng. Revert commit hỏng trên main trước khi merge việc khác."

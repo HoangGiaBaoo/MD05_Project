@@ -14,8 +14,8 @@ Docker Compose · GitHub Actions, Trivy, GHCR · Prometheus, Grafana · Elastics
 |---|---|
 | `web`, `api-gateway`, `identity-service`, `common-lib` | Chạy được: đăng ký, đăng nhập, quản lý tài khoản |
 | patient, doctor, appointment, examination, billing, notification | Đã thiết kế, chưa viết |
-| CI: kiểm thử, build image, quét Trivy, đẩy lên GHCR | Có ở `.github/workflows/ci-cd.yml` |
-| CD, giám sát, log tập trung | Đã thiết kế, chưa bật |
+| CI/CD: kiểm thử, build image, quét Trivy, đẩy lên GHCR, triển khai, tự rollback | Chạy thật: `.github/workflows/ci-cd.yml`, `rollback.yml` |
+| Giám sát, log tập trung | Đã thiết kế, chưa bật |
 
 Kế hoạch và tiến độ: [docs/04-ke-hoach.md](docs/04-ke-hoach.md), [docs/TIEN-DO.md](docs/TIEN-DO.md).
 
@@ -57,6 +57,22 @@ for s in identity-service api-gateway; do docker build --build-arg SERVICE=$s -t
 docker build -t ghcr.io/hoanggiabaoo/hospital-web:dev web
 IMAGE_TAG=dev WEB_PORT=8088 docker compose --env-file .env -f deploy/docker-compose.yml up -d --wait    # http://localhost:8088
 ```
+
+## Triển khai
+
+Merge vào `main` là tự triển khai: CI xanh → image lên GHCR → SSH vào server chạy `deploy/deploy.sh <commit SHA>` → chờ healthy → smoke test. Hỏng thì tự
+quay về bản trước và job đỏ. Lùi bằng tay: Actions › **Rollback** › dán commit SHA.
+
+Dựng server mới:
+
+1. Ubuntu có Docker, user `deploy` trong nhóm `docker`, tường lửa mở cổng 22 và 80.
+2. Tạo cặp khóa SSH riêng, thêm khóa công khai vào `~deploy/.ssh/authorized_keys`, đứng sau từ `restrict`.
+3. Tạo `~/hospital/.env` từ `.env.example`, quyền 600.
+4. GitHub: environment `production` chỉ cho nhánh `main`, đặt secret `DEPLOY_SSH_KEY` trong đó; thêm biến `DEPLOY_HOST`.
+5. Đối chiếu dấu vân tay rồi ghi khóa host vào `deploy/known_hosts`.
+6. Triển khai xong lần đầu thì đăng ký một tài khoản bệnh nhân riêng cho smoke test, ghi `SMOKE_EMAIL`, `SMOKE_PASSWORD` vào `.env`.
+
+Chi tiết: [docs/03-devops.md](docs/03-devops.md) §5, §9.
 
 ## Khi gặp lỗi
 

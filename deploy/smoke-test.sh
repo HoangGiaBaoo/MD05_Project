@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Kiểm hệ thống từ cửa vào, như một client thật. CHỈ ĐỌC, không để lại dữ liệu.
+#   ./smoke-test.sh [http://dia-chi]
+# Thêm service mới thì thêm một dòng expect cho nó.
+set -uo pipefail
+cd "$(dirname "$0")" || exit 1
+BASE="${1:-http://localhost}"
+env_of() { sed -n "s/^$1=//p" .env 2>/dev/null | head -1; }
+# Trên server dùng một tài khoản riêng, email không công bố: tài khoản demo thì ai cũng biết, gõ sai 5 lần là khóa được nó và mọi
+# lần triển khai đều đỏ. Không khai trong .env (máy dev) thì dùng tài khoản demo.
+SMOKE_EMAIL="$(env_of SMOKE_EMAIL)"; SMOKE_EMAIL="${SMOKE_EMAIL:-benhnhan01@example.com}"
+SMOKE_PASSWORD="$(env_of SMOKE_PASSWORD)"; SMOKE_PASSWORD="${SMOKE_PASSWORD:-$(env_of DEMO_PASSWORD)}"
+FAILED=0
+# Thử lại khi gặp 5xx hoặc quá giờ: một lần trục trặc thoáng qua không đáng để lùi cả bản. Lỗi thật thì thử lại vẫn lỗi.
+CURL=(curl -s -m 10 --retry 2 --retry-delay 3 --retry-connrefused)
+
+expect() {   # expect <mã mong đợi> <mô tả> <đường dẫn> [tham số curl...]
+  local want="$1" name="$2" path="$3" got; shift 3
+  got="$("${CURL[@]}" -o /dev/null -w '%{http_code}' "$@" "$BASE$path")"
+  if [ "$got" = "$want" ]; then echo "  OK   $name ($got)"; else echo "  HỎNG $name: mong $want, nhận $got"; FAILED=1; fi
+}
+
+# Mật khẩu đi qua stdin để không hiện trong danh sách tiến trình.
+TOKEN="$(printf '{"email":"%s","password":"%s"}' "$SMOKE_EMAIL" "$SMOKE_PASSWORD" \
+  | "${CURL[@]}" -H 'Content-Type: application/json' --data-binary @- "$BASE/api/v1/auth/login" \
+  | sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p')"
+if [ -n "$TOKEN" ]; then echo "  OK   đăng nhập"; else echo "  HỎNG đăng nhập"; FAILED=1; fi
+AUTH=(-H "Authorization: Bearer $TOKEN")
+
+expect 200 "web: trang đăng nhập"         "/login"
+expect 200 "identity: tôi là ai"          "/api/v1/users/me"       "${AUTH[@]}"
+expect 401 "không token thì bị chặn"      "/api/v1/users/me"
+expect 403 "sai vai trò thì bị chặn"      "/api/v1/users"          "${AUTH[@]}"
+expect 404 "/internal không lộ ra ngoài"  "/internal/users"        "${AUTH[@]}"
+expect 404 "/actuator không lộ ra ngoài"  "/actuator/prometheus"   "${AUTH[@]}"
+exit "$FAILED"
