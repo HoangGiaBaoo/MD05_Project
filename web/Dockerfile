@@ -16,4 +16,7 @@ RUN apk upgrade --no-cache \
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/dist /usr/share/nginx/html
 USER 101
+# sed ở trên không khớp vẫn báo thành công; kiểm cấu hình ngay lúc build. Phải đứng sau USER 101: chạy bằng root sẽ để lại
+# /tmp/nginx.pid của root và container không lên được.
+RUN nginx -t
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 CMD wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1

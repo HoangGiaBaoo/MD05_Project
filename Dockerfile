@@ -5,7 +5,7 @@ WORKDIR /src
 # Chép cả repo (đã lọc bằng .dockerignore): Gradle 9 báo lỗi nếu settings.gradle nhắc tới module không có thư mục.
 COPY . .
 # Test đã chạy ở job CI riêng.
-# Cache dependency giữa các lần build trên cùng máy (GitHub Actions dùng cache theo lớp).
+# Cache dependency giữa các lần build trên cùng máy. GitHub Actions không giữ được cache này nên mỗi lần tải lại, khoảng 40 giây.
 RUN --mount=type=cache,target=/root/.gradle,sharing=locked chmod +x gradlew && ./gradlew --no-daemon ":${SERVICE}:bootJar" \
     && cp ${SERVICE}/build/libs/*.jar /app.jar
 

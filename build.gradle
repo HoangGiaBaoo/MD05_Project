@@ -18,7 +18,8 @@ subprojects {
             mavenBom org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES
             mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}"
         }
-        // Vá lỗ hổng HIGH do Trivy báo 25/12/2026, trước khi Spring Boot kịp nâng. Lên Boot mới thì thử xóa khối này.
+        // Vá lỗ hổng HIGH do Trivy báo 25/12/2026, do kafka-clients kéo bản cũ. Mỗi lần nâng Boot phải xem lại:
+        // kafka-clients đã kéo bản bằng hoặc mới hơn thì xóa, để lại là ép xuống bản cũ.
         dependencies {
             dependency 'at.yawk.lz4:lz4-java:1.11.4'
             dependency 'org.xerial.snappy:snappy-java:1.1.10.9'
