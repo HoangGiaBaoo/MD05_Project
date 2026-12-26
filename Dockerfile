@@ -5,12 +5,14 @@ WORKDIR /src
 # Chép cả repo (đã lọc bằng .dockerignore): Gradle 9 báo lỗi nếu settings.gradle nhắc tới module không có thư mục.
 COPY . .
 # Test đã chạy ở job CI riêng.
-# Cache dependency giữa các lần build trên cùng máy (GitHub Actions dùng cache theo lớp).
+# Cache dependency giữa các lần build trên cùng máy. GitHub Actions không giữ được cache này nên mỗi lần tải lại, khoảng 40 giây.
 RUN --mount=type=cache,target=/root/.gradle,sharing=locked chmod +x gradlew && ./gradlew --no-daemon ":${SERVICE}:bootJar" \
     && cp ${SERVICE}/build/libs/*.jar /app.jar
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:21-jre-alpine AS runtime
 LABEL org.opencontainers.image.source="https://github.com/HoangGiaBaoo/MD05_Project"
+# Image nền ra chậm hơn bản vá của Alpine. CI luôn build lại tầng này, không lấy từ cache (no-cache-filters).
+RUN apk upgrade --no-cache
 RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
 WORKDIR /app
 COPY --from=build /app.jar app.jar

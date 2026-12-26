@@ -14,7 +14,8 @@ Docker Compose · GitHub Actions, Trivy, GHCR · Prometheus, Grafana · Elastics
 |---|---|
 | `web`, `api-gateway`, `identity-service`, `common-lib` | Chạy được: đăng ký, đăng nhập, quản lý tài khoản |
 | patient, doctor, appointment, examination, billing, notification | Đã thiết kế, chưa viết |
-| CI/CD, giám sát, log tập trung | Đã thiết kế, chưa bật |
+| CI: kiểm thử, build image, quét Trivy, đẩy lên GHCR | Có ở `.github/workflows/ci-cd.yml` |
+| CD, giám sát, log tập trung | Đã thiết kế, chưa bật |
 
 Kế hoạch và tiến độ: [docs/04-ke-hoach.md](docs/04-ke-hoach.md), [docs/TIEN-DO.md](docs/TIEN-DO.md).
 

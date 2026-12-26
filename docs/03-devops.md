@@ -4,15 +4,16 @@ Kế thừa cách làm đã chạy thật ở CDTH-QLTT (GitHub Actions → GHCR
 lùi phiên bản khi hai lần deploy chồng nhau) và thiết kế lại cho nhiều service: ma trận image, quét Trivy, smoke test,
 **rollback tự động**, tách stack giám sát.
 
-> Đã có thật: §4 image, §6 compose (web, gateway, identity). Còn lại là thiết kế; viết xong mục nào thì sửa mục đó cho khớp.
+> Đã có thật: §3 CI, §4 image, §6 compose (web, gateway, identity). Còn lại là thiết kế; viết xong mục nào thì sửa mục đó cho khớp.
 
 ## 1. Tổng quan
 
 ```
 nhánh feat/* ─► Pull Request ─┬─ quality           checkstyle + unit test + JaCoCo
                               ├─ integration-test  Testcontainers: PostgreSQL + Kafka thật
-                              └─ images (ma trận: web + 8 module)  docker build → Trivy     (KHÔNG push)
-                                     │ tất cả xanh mới merge được (branch protection)
+                              └─ images (ma trận theo service)  docker build → Trivy        (KHÔNG push)
+                                     ▼
+                                   ci-ok  đỏ thì không merge được (branch protection)
 push main ───► như trên ─► images: build → Trivy → push GHCR tag <commit SHA>
                                      ▼
                               deploy (environment: production)
@@ -25,7 +26,7 @@ workflow_dispatch rollback.yml (nhập SHA) ─► deploy.sh <sha cũ>
 
 ## 2. Source control
 
-Monorepo. `main` được bảo vệ: chỉ vào bằng PR, bắt buộc các check `quality`, `integration-test`, `images` xanh.
+Monorepo. `main` được bảo vệ: chỉ vào bằng PR, bắt buộc check `ci-ok` xanh.
 Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh) ghi trong `README.md`.
 
 ## 3. CI — `.github/workflows/ci-cd.yml`
@@ -34,9 +35,11 @@ Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh)
 |---|---|---|
 | `quality` | `./gradlew checkstyleMain test jacocoTestReport` | Luôn upload báo cáo test + JaCoCo làm artifact (`if: always()`) |
 | `integration-test` | `./gradlew integrationTest` | Runner Ubuntu có sẵn Docker cho Testcontainers; upload báo cáo |
-| `images` | ma trận web + 8 module: build (`load: true`) → Trivy → push | `needs` hai job trên. Chỉ push khi là `main` |
-| `deploy` | §5 | Chỉ `main`; `concurrency: deploy-production`, `cancel-in-progress: false` |
+| `images` | ma trận theo service đã có (hiện là web, gateway, identity): build (`load: true`) → Trivy → push | `needs` hai job trên. Chỉ push khi là `main`; SHA đã có image thì không ghi đè |
+| `ci-ok` | Đỏ nếu một trong ba job trên không thành công | Check duy nhất branch protection yêu cầu: mỗi service trong ma trận là một check riêng, thêm service mà quên khai báo là hở |
+| `deploy` (GĐ 3, chưa có) | §5 | Chỉ `main`; `concurrency: deploy-production`, `cancel-in-progress: false` |
 
+- PR: push mới hủy lượt cũ. `main`: mỗi commit một nhóm `concurrency`, để merge liên tiếp không làm mất image của commit ở giữa.
 - `permissions: contents: read` ở đầu file; chỉ job `images` có `packages: write`.
 - **Quét trước khi push, và push đúng image đã quét** (build một lần, không build lại để push).
 - Trivy: `severity: HIGH,CRITICAL`, `ignore-unfixed: true`, `exit-code: 1`; ngoại lệ ghi trong `.trivyignore` kèm lý do và ngày hết hạn. Kết quả lưu artifact.
@@ -47,6 +50,10 @@ Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh)
 ## 4. Image
 
 - Một `Dockerfile` ở gốc, `--build-arg SERVICE=appointment-service`; multi-stage (JDK build → JRE alpine chạy), user không phải root, `HEALTHCHECK`.
+- Tầng chạy có `apk upgrade`, vì image nền ra chậm hơn bản vá. CI luôn build lại tầng này (`pull: true`, `no-cache-filters: runtime`);
+  lấy từ cache thì bản vá bị đóng băng. Lần quét đầu 25/12/2026: web 39 lỗ hổng HIGH/CRITICAL, identity 4; sau khi vá còn 0.
+- Lỗ hổng ở thư viện Java: ghim bản vá trong `dependencyManagement` của `build.gradle`, kèm ngày. Mỗi lần nâng Boot phải xem lại:
+  `kafka-clients` đã kéo bản bằng hoặc mới hơn thì xóa, để lại là ép xuống bản cũ.
 - Tên: `ghcr.io/hoanggiabaoo/hospital-<service>:<commit SHA đủ 40 ký tự>`. **Không đẩy `latest`** ⇒ không ai chạy nhầm được bản không rõ nguồn gốc.
 - Nhãn `org.opencontainers.image.source` để package gắn với repo.
 
@@ -88,6 +95,8 @@ Rollback **chỉ lùi image, không lùi database**. Vì vậy mọi migration p
 | Sửa migration đã merge | Không bao giờ. Thêm `V<n+1>__…` |
 
 Event cũng vậy: chỉ thêm trường, bên nhận bỏ qua trường lạ.
+
+SHA để rollback phải là commit có image: commit chỉ đổi tài liệu không build nên không có.
 
 ## 6. Docker Compose
 
@@ -144,7 +153,7 @@ Alertmanager gửi về Discord webhook (URL là bí mật, nằm trong `.env`).
 
 ## 9. Máy chủ
 
-VPS Ubuntu 24.04, **2 vCPU / 6 GB RAM / 40 GB đĩa**, 2 GB swap — chính là máy đang chạy CDTH-QLTT.
+VPS Ubuntu 24.04, **2 vCPU / 6 GB RAM / 40 GB đĩa**, 2 GB swap — chính là máy từng chạy CDTH-QLTT.
 
 | Nhóm | RAM | Nguồn số liệu |
 |---|---|---|
@@ -155,8 +164,8 @@ VPS Ubuntu 24.04, **2 vCPU / 6 GB RAM / 40 GB đĩa**, 2 GB swap — chính là 
 | Prometheus, Grafana, Alertmanager, Fluent Bit, 2 exporter | ~0,5 GB | **chưa đo** |
 | **Tổng** | **~5,4–5,8 GB** trên 5,8 GB | vừa khít |
 
-- **Phải dừng QLTT** (đang dùng ~0,65 GB và giữ cổng 80) trước lần triển khai đầu tiên: `cd ~/qltt && docker compose stop`. Dữ liệu còn nguyên,
-  bật lại bằng `docker compose start`. Lưu ý push lên `main` của QLTT sẽ tự bật nó lại.
+- **QLTT và torano phải dừng** vì cùng giữ cổng 80. Đã dừng cả hai, cùng `nginx-8080`, `nginx-8081`, ngày 26/12/2026; dữ liệu còn nguyên trong volume.
+  Bật lại: `cd ~/qltt` hoặc `cd ~/torano` rồi `docker compose start`. Push lên `main` của một trong hai repo đó sẽ tự bật nó lại và chiếm cổng 80.
 - Đo lại ở GĐ 6. Vẫn chật thì tắt Kibana khi không dùng (`docker compose stop kibana`): log vẫn được gom, bật lại là tra được.
 - **Mở rộng đĩa trước**: ổ 40 GB nhưng phân vùng mới 20 GB, còn trống 7,8 GB, không đủ cho image của Elasticsearch, Kibana và các bản để rollback.
   `sda2` là phân vùng cuối nên mở được khi máy đang chạy: `sudo growpart /dev/sda 2` rồi `sudo resize2fs /dev/sda2`. Chụp snapshot trước.
