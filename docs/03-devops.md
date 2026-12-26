@@ -4,7 +4,7 @@ Kế thừa cách làm đã chạy thật ở CDTH-QLTT (GitHub Actions → GHCR
 lùi phiên bản khi hai lần deploy chồng nhau) và thiết kế lại cho nhiều service: ma trận image, quét Trivy, smoke test,
 **rollback tự động**, tách stack giám sát.
 
-> Đã có thật: §4 image, §6 compose (web, gateway, identity). Còn lại là thiết kế; viết xong mục nào thì sửa mục đó cho khớp.
+> Đã có thật: §3 CI, §4 image, §6 compose (web, gateway, identity). Còn lại là thiết kế; viết xong mục nào thì sửa mục đó cho khớp.
 
 ## 1. Tổng quan
 
@@ -34,8 +34,8 @@ Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh)
 |---|---|---|
 | `quality` | `./gradlew checkstyleMain test jacocoTestReport` | Luôn upload báo cáo test + JaCoCo làm artifact (`if: always()`) |
 | `integration-test` | `./gradlew integrationTest` | Runner Ubuntu có sẵn Docker cho Testcontainers; upload báo cáo |
-| `images` | ma trận web + 8 module: build (`load: true`) → Trivy → push | `needs` hai job trên. Chỉ push khi là `main` |
-| `deploy` | §5 | Chỉ `main`; `concurrency: deploy-production`, `cancel-in-progress: false` |
+| `images` | ma trận theo service đã có (hiện là web, gateway, identity): build (`load: true`) → Trivy → push | `needs` hai job trên. Chỉ push khi là `main` |
+| `deploy` (GĐ 3, chưa có) | §5 | Chỉ `main`; `concurrency: deploy-production`, `cancel-in-progress: false` |
 
 - `permissions: contents: read` ở đầu file; chỉ job `images` có `packages: write`.
 - **Quét trước khi push, và push đúng image đã quét** (build một lần, không build lại để push).
@@ -47,6 +47,9 @@ Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh)
 ## 4. Image
 
 - Một `Dockerfile` ở gốc, `--build-arg SERVICE=appointment-service`; multi-stage (JDK build → JRE alpine chạy), user không phải root, `HEALTHCHECK`.
+- Tầng chạy có `apk upgrade`, vì image nền ra chậm hơn bản vá. CI luôn build lại tầng này (`pull: true`, `no-cache-filters: runtime`);
+  lấy từ cache thì bản vá bị đóng băng. Lần quét đầu 25/12/2026: web 39 lỗ hổng HIGH/CRITICAL, identity 4; sau khi vá còn 0.
+- Lỗ hổng ở thư viện Java: ghim bản vá trong `dependencyManagement` của `build.gradle`, kèm ngày; Spring Boot nâng rồi thì bỏ.
 - Tên: `ghcr.io/hoanggiabaoo/hospital-<service>:<commit SHA đủ 40 ký tự>`. **Không đẩy `latest`** ⇒ không ai chạy nhầm được bản không rõ nguồn gốc.
 - Nhãn `org.opencontainers.image.source` để package gắn với repo.
 
@@ -155,8 +158,8 @@ VPS Ubuntu 24.04, **2 vCPU / 6 GB RAM / 40 GB đĩa**, 2 GB swap — chính là 
 | Prometheus, Grafana, Alertmanager, Fluent Bit, 2 exporter | ~0,5 GB | **chưa đo** |
 | **Tổng** | **~5,4–5,8 GB** trên 5,8 GB | vừa khít |
 
-- **Phải dừng QLTT** (đang dùng ~0,65 GB và giữ cổng 80) trước lần triển khai đầu tiên: `cd ~/qltt && docker compose stop`. Dữ liệu còn nguyên,
-  bật lại bằng `docker compose start`. Lưu ý push lên `main` của QLTT sẽ tự bật nó lại.
+- **QLTT và torano phải dừng** vì cùng giữ cổng 80. Đã dừng cả hai, cùng `nginx-8080`, `nginx-8081`, ngày 26/12/2026; dữ liệu còn nguyên trong volume.
+  Bật lại: `cd ~/qltt` hoặc `cd ~/torano` rồi `docker compose start`. Push lên `main` của một trong hai repo đó sẽ tự bật nó lại và chiếm cổng 80.
 - Đo lại ở GĐ 6. Vẫn chật thì tắt Kibana khi không dùng (`docker compose stop kibana`): log vẫn được gom, bật lại là tra được.
 - **Mở rộng đĩa trước**: ổ 40 GB nhưng phân vùng mới 20 GB, còn trống 7,8 GB, không đủ cho image của Elasticsearch, Kibana và các bản để rollback.
   `sda2` là phân vùng cuối nên mở được khi máy đang chạy: `sudo growpart /dev/sda 2` rồi `sudo resize2fs /dev/sda2`. Chụp snapshot trước.

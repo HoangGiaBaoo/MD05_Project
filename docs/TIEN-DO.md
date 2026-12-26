@@ -1,12 +1,12 @@
 # Tiến độ
 
-Giữ file này ngắn, dưới 4000 ký tự. Cập nhật: 25/12/2026.
+Giữ file này ngắn, dưới 4000 ký tự. Cập nhật: 26/12/2026.
 
 | GĐ | Nội dung | Trạng thái |
 |---|---|---|
 | 0 | Phân tích đề cương, thiết kế, tài liệu | ✅ |
-| 1 | Khung Gradle, common-lib, gateway, identity, web đăng nhập + quản lý tài khoản | ✅ trên nhánh `feat/identity-and-web` |
-| 2 | CI + image | ⬜ |
+| 1 | Khung Gradle, common-lib, gateway, identity, web đăng nhập + quản lý tài khoản | ✅ PR #1, đã merge |
+| 2 | CI + image | 🔄 viết xong ở `ci/pipeline`, chưa chạy trên GitHub |
 | 3 | CD | ⬜ |
 | 4 | patient, doctor, appointment + màn hình web | ⬜ |
 | 5 | examination, billing, notification + màn hình web | ⬜ |
@@ -20,8 +20,10 @@ Kafka chết giữa chừng: đăng ký vẫn được, event tự tới khi s�
 
 ## Việc tiếp theo
 
-1. GĐ 2: đưa `ci-cd.yml` vào repo, chỉ gồm `quality`, `integration-test`, `images`; rồi bật branch protection.
-2. Trước GĐ 3 trên VPS: mở rộng phân vùng đĩa lên 40 GB, dừng QLTT (`03-devops.md` §9).
+1. GĐ 2: mở PR `ci/pipeline`, chờ CI xanh, merge, xem image trên GHCR; bật branch protection (`quality`, `integration-test`,
+   `images (web)`, `images (api-gateway)`, `images (identity-service)`); thử `demo/failing-test` để lấy ảnh PR bị chặn.
+2. Trước GĐ 3 trên VPS: mở rộng phân vùng đĩa lên 40 GB (`03-devops.md` §9). QLTT, torano và hai nginx bài tập đã dừng 26/12/2026,
+   cổng 80 đang trống.
 
 ## Đang chờ
 
