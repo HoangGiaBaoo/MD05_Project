@@ -17,7 +17,7 @@ nhánh feat/* ─► Pull Request ─┬─ quality           checkstyle + unit 
 push main ───► như trên ─► images: build → Trivy → push GHCR tag <commit SHA>
                                      ▼
                               deploy (environment: production)
-                                SSH → chép deploy/ → deploy.sh <sha>
+                                SSH → chép deploy/ vào incoming/ → deploy.sh <sha>
                                        ghi nhớ bản đang chạy → pull → up -d --wait → smoke-test.sh
                                        ├─ đạt   → ghi .release
                                        └─ hỏng  → quay về bản cũ → smoke test lại → job ĐỎ
@@ -63,11 +63,12 @@ Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh)
 
 | File | Nguồn |
 |---|---|
-| `docker-compose.yml`, `deploy.sh`, `smoke-test.sh`, `postgres/` (GĐ 6 thêm `docker-compose.observability.yml`) | CI chép từ `deploy/` mỗi lần — sửa trong repo, không sửa trên server |
-| `.env` | Sinh **trên server**, quyền 600, không có trong repo hay GitHub: mật khẩu từng DB, `JWT_SECRET`, `DEMO_PASSWORD`, Grafana |
+| `docker-compose.yml`, `deploy.sh`, `smoke-test.sh`, `postgres/` (GĐ 6 thêm `docker-compose.observability.yml`) | CI chép từ `deploy/` vào `incoming/`; `deploy.sh` giữ khóa và kéo đủ image rồi mới đưa vào dùng. Sửa trong repo, không sửa trên server |
+| `.env` | Sinh **trên server**, quyền 600, không có trong repo hay GitHub: mật khẩu từng DB, `JWT_SECRET`, `DEMO_PASSWORD`, tài khoản smoke test, Grafana |
 | `.release` | SHA đang chạy tốt gần nhất — chỉ ghi **sau khi** smoke test đạt |
-| `.release-files/` | Compose và smoke test đi cùng `.release`. Lỗi có thể nằm trong chính compose mới; còn smoke test mới thì đòi cả service mà bản cũ chưa có |
+| `.releases/<sha>/` | Compose và smoke test của từng bản đã chạy tốt, dùng khi quay về. Lỗi có thể nằm trong chính compose mới; còn smoke test mới thì đòi cả service mà bản cũ chưa có |
 | `releases.log` | Nhật ký mỗi lần triển khai và rollback — minh chứng cho kịch bản 6 |
+| `deploy.log` | Toàn bộ output của lần chạy gần nhất, đọc được cả khi SSH đã đứt |
 
 GitHub chỉ giữ một bí mật là `DEPLOY_SSH_KEY`, đặt trong environment `production` mà **chỉ nhánh `main` dùng được**: workflow sửa ở nhánh khác không đọc được khóa.
 Host ở Variables (`DEPLOY_HOST`). Khóa host ghi sẵn trong `deploy/known_hosts` (không `ssh-keyscan` lúc chạy). Token GHCR là `GITHUB_TOKEN` của
@@ -76,12 +77,14 @@ lần chạy, đi qua stdin, nằm trong thư mục tạm và bị xóa khi scri
 ### `deploy.sh <sha>` làm gì
 
 1. `flock` để không có hai lần chạy chồng nhau. Đọc `.release` → `PREV`.
-2. Kiểm compose và `.env` đọc được, rồi kéo các image của ta, thử lại 3 lần. Hỏng ở đây ⇒ trả lại file cũ và thoát, **chưa đụng** container nào.
+2. Kiểm compose và `.env` đọc được, rồi kéo các image của ta, thử lại 3 lần. Hỏng ở đây ⇒ thoát, **chưa đụng** container hay file nào.
 3. `IMAGE_TAG=<sha> docker compose up -d --wait --wait-timeout 300` — chờ mọi healthcheck `healthy`.
-4. `smoke-test.sh`, đi từ Nginx qua gateway như người dùng: trang web mở được, đăng nhập tài khoản demo → 200, không token → 401, sai vai trò → 403,
-   `/internal/**` và `/actuator/**` → 404. **Chỉ đọc**, không để lại dữ liệu rác. Mỗi service thêm vào phải có một dòng ở đây.
-5. Đạt ⇒ ghi `.release`, dọn image cũ nhưng **giữ 3 bản gần nhất** để rollback không phải tải lại.
-6. Hỏng ở 3 hoặc 4 ⇒ in log service lỗi → trả lại `.release-files` → chạy lại bước 3–4 với `PREV` → thoát mã 1. Job đỏ dù hệ thống đã sống lại.
+4. `smoke-test.sh`, đi từ cửa vào như người dùng: trang web mở được, đăng nhập → 200, không token → 401, sai vai trò → 403, `/internal/**` và
+   `/actuator/**` → 404 (Nginx chặn; phần gateway chặn do `GatewayIT` kiểm). Tài khoản dùng để kiểm là tài khoản riêng, email không công bố: tài khoản demo
+   thì ai cũng gõ sai 5 lần để khóa được, và mọi lần triển khai sẽ đỏ. **Chỉ đọc**, không để lại dữ liệu rác. Mỗi service thêm vào phải có một dòng ở đây.
+5. Đạt ⇒ lưu `.releases/<sha>/` rồi mới ghi `.release`, dọn image cũ nhưng **giữ 3 bản gần nhất** để rollback không phải tải lại.
+6. Hỏng ở 3 hoặc 4 ⇒ in log service lỗi → lấy lại file trong `.releases/<PREV>/` → chạy lại bước 3–4 với `PREV` → thoát mã 1. Job đỏ dù hệ thống đã sống lại.
+   Bước này chạy nốt cả khi SSH đứt, bấm Cancel hay không ghi được nhật ký.
 
 Trước khi deploy, workflow so SHA với `.release`: server đang chạy bản mới hơn (là con cháu của commit này) thì bỏ qua.
 
@@ -97,8 +100,9 @@ Rollback **chỉ lùi image, không lùi database**. Vì vậy mọi migration p
 
 Event cũng vậy: chỉ thêm trường, bên nhận bỏ qua trường lạ.
 
-Lùi bằng tay: Actions › **Rollback** › Run workflow › dán SHA. SHA phải là commit có image (commit chỉ đổi tài liệu không build nên không có) và đã có
-`deploy/smoke-test.sh`, tức là từ GĐ 3 trở đi.
+Lùi bằng tay: Actions › **Rollback** › Run workflow › dán SHA. SHA phải nằm trên `main`, có image (commit chỉ đổi tài liệu không build nên không có)
+và đã có `deploy/smoke-test.sh`, tức là từ GĐ 3 trở đi. **Lùi xong phải revert commit hỏng trên `main` trước lần merge kế tiếp**: lần merge đó chứa cả
+commit hỏng nên sẽ đưa nó trở lại.
 
 ### Đã diễn tập trên server, 26/12/2026
 
@@ -109,6 +113,7 @@ Lùi bằng tay: Actions › **Rollback** › Run workflow › dán SHA. SHA ph�
 | Hai lần deploy chồng nhau | Lần sau bị từ chối |
 | Container `unhealthy` | Tự lùi, 65 giây từ lúc bắt đầu tới lúc bản cũ chạy lại |
 | Mọi container healthy nhưng smoke test hỏng | Tự lùi, smoke test cũng về bản cũ |
+| Container `unhealthy`, SSH bị cắt sau 8 giây và không ghi được `releases.log` | Script tự chạy nốt và lùi về bản cũ |
 
 Mỗi service chỉ chạy một container nên lúc thay bản web gián đoạn khoảng nửa phút trở lại; deploy không phải zero-downtime.
 

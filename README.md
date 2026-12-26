@@ -63,8 +63,16 @@ IMAGE_TAG=dev WEB_PORT=8088 docker compose --env-file .env -f deploy/docker-comp
 Merge vào `main` là tự triển khai: CI xanh → image lên GHCR → SSH vào server chạy `deploy/deploy.sh <commit SHA>` → chờ healthy → smoke test. Hỏng thì tự
 quay về bản trước và job đỏ. Lùi bằng tay: Actions › **Rollback** › dán commit SHA.
 
-Dựng server mới: Ubuntu có Docker và user `deploy` trong nhóm `docker`; tạo `~/hospital/.env` từ `.env.example` (quyền 600); trên GitHub đặt secret
-`DEPLOY_SSH_KEY` trong environment `production` và biến `DEPLOY_HOST`; ghi khóa host vào `deploy/known_hosts`. Chi tiết: [docs/03-devops.md](docs/03-devops.md) §5, §9.
+Dựng server mới:
+
+1. Ubuntu có Docker, user `deploy` trong nhóm `docker`, tường lửa mở cổng 22 và 80.
+2. Tạo cặp khóa SSH riêng, thêm khóa công khai vào `~deploy/.ssh/authorized_keys`, đứng sau từ `restrict`.
+3. Tạo `~/hospital/.env` từ `.env.example`, quyền 600.
+4. GitHub: environment `production` chỉ cho nhánh `main`, đặt secret `DEPLOY_SSH_KEY` trong đó; thêm biến `DEPLOY_HOST`.
+5. Đối chiếu dấu vân tay rồi ghi khóa host vào `deploy/known_hosts`.
+6. Triển khai xong lần đầu thì đăng ký một tài khoản bệnh nhân riêng cho smoke test, ghi `SMOKE_EMAIL`, `SMOKE_PASSWORD` vào `.env`.
+
+Chi tiết: [docs/03-devops.md](docs/03-devops.md) §5, §9.
 
 ## Khi gặp lỗi
 
