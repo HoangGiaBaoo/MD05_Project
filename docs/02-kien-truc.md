@@ -78,7 +78,7 @@ Cấu hình giống nhau ở mọi service nằm trong `common-lib/src/main/reso
 | identity | `users` | unique `email` |
 | patient | `patients` | `id` = `users.id` nếu tự đăng ký; UUID mới nếu lễ tân tạo tại quầy |
 | doctor | `specialties`, `doctors`, `work_shifts` | `doctors.id` = `users.id`; các ca `OPEN` của một bác sĩ không chồng giờ (exclusion constraint `gist`) |
-| appointment | `appointments`, `appointment_history` | 2 partial unique index (BR-01, BR-02), `@Version` |
+| appointment | `appointments`, `appointment_history` | 2 partial unique index (BR-01, BR-02), `@Version`; chép họ tên bệnh nhân và bác sĩ lúc đặt |
 | examination | `examinations`, `examination_items` | unique `appointment_id` |
 | billing | `service_prices`, `invoices`, `invoice_items`, `payments` | unique `examination_id`; unique `payments.invoice_id` |
 | notification | `notifications` | unique `(event_id, recipient_id)` |
@@ -102,7 +102,7 @@ doctor-service giữ cờ "đã đặt" thì đặt lịch thành giao dịch ph
 |---|---|---|---|
 | appointment | doctor | `GET /internal/doctors/{id}/slots?date=` | liệt kê khung giờ để trừ đi khung đã đặt |
 | appointment | doctor | `GET /internal/doctors/{id}/slot?startAt=` | kiểm khung giờ khi đặt / đổi / xác nhận |
-| appointment | patient | `GET /internal/patients/{id}` | lễ tân đặt hộ: bệnh nhân có tồn tại không |
+| appointment | patient | `GET /internal/patients/{id}` | khi đặt lịch: đã có hồ sơ chưa, lấy họ tên để chép vào lịch hẹn |
 | examination | appointment | `GET /internal/appointments/{id}` | lịch `CONFIRMED`? đúng bác sĩ? |
 | patient | identity | `GET /internal/users/{id}` | nhận event đăng ký xong thì hỏi họ tên để tạo hồ sơ (event chỉ có ID) |
 

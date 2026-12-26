@@ -36,6 +36,10 @@ for _ in $(seq 10); do
 done
 expect 200 "patient: hồ sơ của tôi"       "/api/v1/patients/me"    "${AUTH[@]}"
 expect 200 "doctor: danh sách bác sĩ"     "/api/v1/doctors?size=1" "${AUTH[@]}"
+# Đi qua hai service: appointment hỏi doctor. Hỏng địa chỉ hoặc token nội bộ thì lộ ra ở đây.
+DOCTOR_ID="$("${CURL[@]}" "${AUTH[@]}" "$BASE/api/v1/doctors?size=1" | sed -n 's/.*"items":\[{"id":"\([^"]*\)".*/\1/p')"
+expect 200 "appointment: khung giờ trống" "/api/v1/appointments/available-slots?doctorId=$DOCTOR_ID&date=$(TZ=Asia/Ho_Chi_Minh date -d tomorrow +%F)" "${AUTH[@]}"
+expect 200 "appointment: lịch hẹn của tôi" "/api/v1/appointments?size=1" "${AUTH[@]}"
 expect 401 "không token thì bị chặn"      "/api/v1/users/me"
 expect 403 "sai vai trò thì bị chặn"      "/api/v1/users"          "${AUTH[@]}"
 expect 404 "/internal không lộ ra ngoài"  "/internal/users"        "${AUTH[@]}"

@@ -27,14 +27,21 @@ public class IdempotencyService {
                         insert into idempotency_keys(user_id, operation, idem_key, request_hash)
                         values (?, ?, ?, ?) on conflict do nothing""")
                 .params(userId, operation, key, requestHash).update();
-        if (inserted == 1) return Optional.empty();
+        return inserted == 1 ? Optional.empty() : find(userId, operation, key, requestHash);
+    }
+
+    /**
+     * Chỉ xem, không giữ khóa. Gọi trước khi hỏi service khác: yêu cầu gửi lại phải nhận kết quả cũ kể cả khi service kia
+     * đang chết hoặc giờ hẹn đã qua. Người quyết định cuối cùng vẫn là claim().
+     */
+    public Optional<UUID> find(UUID userId, String operation, String key, String requestHash) {
         record Row(String requestHash, UUID resourceId) {}
         var row = jdbc.sql("select request_hash, resource_id from idempotency_keys where user_id = ? and operation = ? and idem_key = ?")
-                .params(userId, operation, key).query(Row.class).single();
-        if (!row.requestHash().equals(requestHash)) {
+                .params(userId, operation, key).query(Row.class).optional();
+        if (row.isPresent() && !row.get().requestHash().equals(requestHash)) {
             throw new BusinessException(ErrorCode.IDEMPOTENCY_KEY_REUSED, "Mã chống gửi lặp đã dùng cho một yêu cầu khác");
         }
-        return Optional.of(row.resourceId());
+        return row.map(Row::resourceId);
     }
 
     public void complete(UUID userId, String operation, String key, UUID resourceId) {
