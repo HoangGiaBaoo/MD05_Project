@@ -1,3 +1,3 @@
 rootProject.name = 'hospital-management'
 // Thêm service nào thì thêm vào đây; danh sách đầy đủ ở docs/02-kien-truc.md §2.
-include 'common-lib', 'api-gateway', 'identity-service', 'patient-service'
+include 'common-lib', 'api-gateway', 'identity-service', 'patient-service', 'doctor-service'

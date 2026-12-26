@@ -94,6 +94,7 @@ services:
       JAVA_TOOL_OPTIONS: *java-options
       IDENTITY_SERVICE_URL: http://identity-service:8081
       PATIENT_SERVICE_URL: http://patient-service:8082
+      DOCTOR_SERVICE_URL: http://doctor-service:8083
 
   identity-service:
     <<: *service
@@ -112,6 +113,14 @@ services:
       HEALTH_PORT: "8082"
       PATIENT_DB_PASSWORD: ${PATIENT_DB_PASSWORD:?}
       IDENTITY_SERVICE_URL: http://identity-service:8081
+
+  doctor-service:
+    <<: *service
+    image: ghcr.io/hoanggiabaoo/hospital-doctor-service:${IMAGE_TAG:?}
+    environment:
+      <<: *env
+      HEALTH_PORT: "8083"
+      DOCTOR_DB_PASSWORD: ${DOCTOR_DB_PASSWORD:?}
 
 networks:
   edge:

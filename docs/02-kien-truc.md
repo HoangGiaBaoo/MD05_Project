@@ -77,7 +77,7 @@ Cấu hình giống nhau ở mọi service nằm trong `common-lib/src/main/reso
 |---|---|---|
 | identity | `users` | unique `email` |
 | patient | `patients` | `id` = `users.id` nếu tự đăng ký; UUID mới nếu lễ tân tạo tại quầy |
-| doctor | `specialties`, `doctors`, `work_shifts` | `doctors.id` = `users.id`; các ca của một bác sĩ không chồng giờ |
+| doctor | `specialties`, `doctors`, `work_shifts` | `doctors.id` = `users.id`; các ca `OPEN` của một bác sĩ không chồng giờ (exclusion constraint `gist`) |
 | appointment | `appointments`, `appointment_history` | 2 partial unique index (BR-01, BR-02), `@Version` |
 | examination | `examinations`, `examination_items` | unique `appointment_id` |
 | billing | `service_prices`, `invoices`, `invoice_items`, `payments` | unique `examination_id`; unique `payments.invoice_id` |
@@ -170,7 +170,8 @@ ngày nên payload **chỉ có ID**, giờ hẹn, mã dịch vụ, số tiền.
 | | `POST /invoices/{id}/void` | ADMIN |
 | notification | `GET /notifications` · `POST /notifications/{id}/read` | của mình |
 
-Thành công: `{ "code": "SUCCESS", "data": …, "correlationId": … }`. Danh sách luôn phân trang (`page`, `size` ≤ 100).
+Thành công: `{ "code": "SUCCESS", "data": …, "correlationId": … }`. Danh sách luôn phân trang (`page`, `size` ≤ 100), trừ
+chuyên khoa, ca làm việc và khung giờ: vốn ngắn hoặc đã giới hạn theo khoảng ngày.
 Thời gian ISO-8601 UTC; "ngày" của ca làm việc hiểu theo múi giờ `Asia/Ho_Chi_Minh` (cấu hình `app.zone`).
 
 ## 7. Bảo mật
@@ -182,6 +183,7 @@ Thời gian ISO-8601 UTC; "ngày" của ca làm việc hiểu theo múi giờ `A
 - Token lưu trong `sessionStorage`: đóng tab là hết phiên. Khóa một tài khoản thì token đã cấp còn dùng được tối đa 2 giờ.
 - Kafka không có mật khẩu, chỉ nối tới được từ mạng `data`.
 - Tài khoản demo do `DemoAccounts` tạo lúc khởi động, mật khẩu lấy từ `DEMO_PASSWORD`: repo công khai nên không để trong migration.
+  Hai bác sĩ demo được `DemoShifts` xếp sẵn ca cho 14 ngày tới (trừ chủ nhật).
 
 ## 8. Cấu hình
 

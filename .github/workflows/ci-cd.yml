@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [web, api-gateway, identity-service, patient-service]   # thêm service mới thì thêm tên vào đây
+        service: [web, api-gateway, identity-service, patient-service, doctor-service]   # thêm service mới thì thêm tên vào đây
     env:
       IMAGE: ghcr.io/hoanggiabaoo/hospital-${{ matrix.service }}:${{ github.sha }}
     steps:
