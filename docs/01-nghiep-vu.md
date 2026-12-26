@@ -58,7 +58,7 @@ Bệnh nhân / lễ tân ──(6) thanh toán mô phỏng (Idempotency-Key)─�
 **Hóa đơn**: `UNPAID` → `PAID` (thanh toán) · `UNPAID` → `VOID` (ADMIN hủy, có lý do). `PAID` là cuối.
 
 **Ca làm việc**: `OPEN` → `CANCELLED` (ADMIN, chỉ khi ca chưa bắt đầu: ca đang diễn ra có thể đã khám xong vài người) — phát `doctor.shift-cancelled`, appointment-service hủy các lịch
-`PENDING`/`CONFIRMED` trong ca và báo từng bệnh nhân.
+`PENDING`/`CONFIRMED` trong ca và báo từng bệnh nhân. Event tới muộn khi ca đã được mở lại thì không đụng tới lịch giữ chỗ sau lúc hủy ca.
 
 **Kết quả khám**: chỉ có một lần ghi, không sửa.
 

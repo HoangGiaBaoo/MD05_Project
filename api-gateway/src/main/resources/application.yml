@@ -19,6 +19,9 @@ spring:
       - id: doctor
         uri: ${DOCTOR_SERVICE_URL:http://localhost:8083}
         predicates: ["Path=/api/v1/doctors/**,/api/v1/specialties/**,/api/v1/shifts/**"]
+      - id: appointment
+        uri: ${APPOINTMENT_SERVICE_URL:http://localhost:8084}
+        predicates: ["Path=/api/v1/appointments/**"]
 management:
   server.port: 8090                        # actuator ở cổng riêng, không publish ra ngoài
   endpoints.web.exposure.include: health,info,prometheus
