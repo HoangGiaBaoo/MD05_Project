@@ -32,6 +32,8 @@ COPY --from=build /layers/application/ ./
 USER app
 ENV HEALTH_PORT=8080 TZ=Asia/Ho_Chi_Minh
 # Dạng shell để đọc HEALTH_PORT lúc chạy: mỗi service một cổng, compose truyền vào.
-HEALTHCHECK --interval=10s --timeout=3s --start-period=90s --retries=6 \
+# start-period dài vì server chỉ có 2 vCPU mà mọi service khởi động cùng lúc: đo được 101 giây với 5 service. Hết hạn sớm là deploy.sh lùi oan
+# một bản tốt. Service lên nhanh vẫn được nhận ngay, không phải chờ hết hạn.
+HEALTHCHECK --interval=10s --timeout=3s --start-period=180s --retries=6 \
     CMD wget -qO- "http://127.0.0.1:${HEALTH_PORT}/actuator/health/readiness" >/dev/null || exit 1
 ENTRYPOINT ["java", "-jar", "app.jar"]

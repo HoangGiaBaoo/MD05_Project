@@ -4,7 +4,7 @@ Kế thừa cách làm đã chạy thật ở CDTH-QLTT (GitHub Actions → GHCR
 lùi phiên bản khi hai lần deploy chồng nhau) và thiết kế lại cho nhiều service: ma trận image, quét Trivy, smoke test,
 **rollback tự động**, tách stack giám sát.
 
-> Đã có thật: §3 CI, §4 image, §5 CD, §6 compose (web, gateway, identity). Còn lại là thiết kế; viết xong mục nào thì sửa mục đó cho khớp.
+> Đã có thật: §3 CI, §4 image, §5 CD, §6 compose. Còn lại là thiết kế; viết xong mục nào thì sửa mục đó cho khớp.
 
 ## 1. Tổng quan
 
@@ -35,7 +35,7 @@ Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh)
 |---|---|---|
 | `quality` | `./gradlew checkstyleMain test jacocoTestReport` | Luôn upload báo cáo test + JaCoCo làm artifact (`if: always()`) |
 | `integration-test` | `./gradlew integrationTest` | Runner Ubuntu có sẵn Docker cho Testcontainers; upload báo cáo |
-| `images` | ma trận theo service đã có (hiện là web, gateway, identity): build (`load: true`) → Trivy → push | `needs` hai job trên. Chỉ push khi là `main`; SHA đã có image thì không ghi đè |
+| `images` | ma trận theo service đã có: build (`load: true`) → Trivy → push | `needs` hai job trên. Chỉ push khi là `main`; SHA đã có image thì không ghi đè |
 | `ci-ok` | Đỏ nếu một trong ba job trên không thành công | Check duy nhất branch protection yêu cầu: mỗi service trong ma trận là một check riêng, thêm service mà quên khai báo là hở |
 | `deploy` | §5 | Chỉ `main`; nhóm `deploy-production`, không hủy lượt đang chạy, `queue: max` để không mất lượt đang chờ |
 
