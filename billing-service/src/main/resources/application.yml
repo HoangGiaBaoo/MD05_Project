@@ -10,3 +10,6 @@ spring:
     username: billing
     password: ${BILLING_DB_PASSWORD}
 app.clients.appointment-service: ${APPOINTMENT_SERVICE_URL:http://localhost:8084}
+---
+spring.config.activate.on-profile: prod
+server.tomcat.threads.max: ${TOMCAT_MAX_THREADS}   # server ít RAM, giới hạn số luồng riêng cho máy này
