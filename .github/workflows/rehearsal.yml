@@ -47,6 +47,37 @@ jobs:
         run: |
           ids() { docker ps -q --no-trunc --filter label=com.docker.compose.project=hospital-observability | sort; }
           before="$(ids)"; bash ~/hospital/observability.sh; [ "$before" = "$(ids)" ]
+      - name: TAM - tao tai va chup man hinh
+        run: &shoot |
+          mkdir -p /tmp/shots && cd /tmp && npm i --silent --no-fund --no-audit puppeteer-core >/dev/null 2>&1
+          env_of() { sed -n "s/^$1=//p" ~/hospital/.env | head -1; }
+          TOKEN="$(curl -s -H 'Content-Type: application/json' -d "{\"email\":\"$(env_of SMOKE_EMAIL)\",\"password\":\"$(env_of SMOKE_PASSWORD)\"}" localhost/api/v1/auth/login | sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p')"
+          DOC="$(curl -s -H "Authorization: Bearer $TOKEN" 'localhost/api/v1/doctors?size=1' | sed -n 's/.*"items":\[{"id":"\([^"]*\)".*/\1/p')"
+          DAY="$(TZ=Asia/Ho_Chi_Minh date -d tomorrow +%F)"
+          for i in $(seq 70); do
+            for path in "doctors?size=5" "appointments/available-slots?doctorId=$DOC&date=$DAY" "invoices?size=5" "notifications?size=5" "patients/me" "examinations?size=5"; do
+              curl -s -o /dev/null -H "Authorization: Bearer $TOKEN" -H "X-Correlation-Id: demo-trace-$i" "localhost/api/v1/$path" &
+            done; wait; sleep 0.7
+          done
+          sleep 15
+          PW="$(env_of GRAFANA_ADMIN_PASSWORD)" node - <<'JS'
+          const p = require('/tmp/node_modules/puppeteer-core');
+          (async () => {
+            const b = await p.launch({executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox']});
+            const n = process.env.SHOT || 'a';
+            const pg = await b.newPage();
+            await pg.setExtraHTTPHeaders({Authorization: 'Basic ' + Buffer.from('admin:' + process.env.PW).toString('base64')});
+            for (const [name, url, h] of [['tong-quan', '/d/hospital-overview?from=now-10m&to=now&kiosk', 1750], ['theo-service', '/d/hospital-service?var-application=appointment-service&from=now-10m&to=now&kiosk', 1500]]) {
+              await pg.setViewport({width: 1600, height: h}); await pg.goto('http://localhost:3000' + url, {waitUntil: 'networkidle2', timeout: 60000}).catch(e => console.log(e.message));
+              await new Promise(r => setTimeout(r, 6000)); await pg.screenshot({path: `/tmp/shots/${n}-${name}.png`});
+            }
+            const k = await b.newPage(); await k.setViewport({width: 1600, height: 900});
+            await k.goto("http://localhost:5601/app/discover#/view/hospital-trace?_g=(time:(from:now-15m,to:now))&_a=(query:(language:kuery,query:'correlationId:%22demo-trace-5%22'))", {waitUntil: 'networkidle2', timeout: 60000}).catch(e => console.log(e.message));
+            await new Promise(r => setTimeout(r, 8000)); await k.screenshot({path: `/tmp/shots/${n}-kibana.png`});
+            await b.close();
+          })();
+          JS
+          docker compose -f ~/hospital/docker-compose.observability.yml --env-file ~/hospital/.env exec -T elasticsearch curl -s 'localhost:9200/_cat/indices/hospital-logs-*?v' ; docker compose -f ~/hospital/docker-compose.observability.yml --env-file ~/hospital/.env exec -T elasticsearch curl -s 'localhost:9200/hospital-logs-*/_search?size=0' -H 'Content-Type: application/json' -d '{"aggs":{"s":{"terms":{"field":"service.name","size":20},"aggs":{"l":{"terms":{"field":"log.level"}}}}}}' | head -c 3000
       - name: Giết billing-service, cảnh báo phải tới nơi nhận; bật lại, phải có tin đã khôi phục
         run: |
           python3 - <<'PY' &
@@ -64,6 +95,12 @@ jobs:
           wait_for "billing-service không phản hồi"
           docker start hospital-billing-service-1 >/dev/null
           wait_for "Đã khôi phục: ServiceDown"
+      - name: TAM - chup lai sau su co
+        env: { SHOT: b }
+        run: *shoot
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: shots, path: /tmp/shots }
       - name: RAM, đĩa và log bị từ chối
         if: always()
         run: |
