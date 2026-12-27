@@ -10,8 +10,8 @@ Giữ file này ngắn, dưới 4000 ký tự. Cập nhật: 27/12/2026.
 | 3 | CD | ✅ PR #4: merge là tự triển khai (job `deploy` 91 giây); đã diễn tập tự lùi bản trên server |
 | 4 | patient, doctor, appointment + màn hình web | ✅ PR #5, #6, #7, #9 |
 | 5 | examination, billing, notification + màn hình web | ✅ PR #12 đến #16 |
-| 6 | Monitoring + logging | 🔶 PR #17, #18, #20 đã merge; PR #19 (stack giám sát) xong, chờ mở rộng đĩa VPS và webhook Discord |
-| 7 | Diễn tập + tài liệu | ⬜ |
+| 6 | Monitoring + logging | ✅ PR #17 đến #20, #22, #24: đang chạy trên server |
+| 7 | Diễn tập + tài liệu | 🔶 |
 
 ## GĐ 4 đã kiểm gì
 
@@ -35,19 +35,22 @@ Giữ file này ngắn, dưới 4000 ký tự. Cập nhật: 27/12/2026.
 
 - `rehearsal.yml` dựng cả hệ thống và stack giám sát trên máy sạch: giết `billing-service` thì khoảng một phút rưỡi sau có cảnh báo (85 và 94 giây), bật lại thì có tin khôi phục.
 - Một mã tìm ra đủ log của một lượt đặt lịch: web, gateway, appointment, patient, doctor, notification.
-- Diễn tập bắt được hai lỗi: Kibana cần heap 700 MB (thiết kế ghi 450); bộ đếm đặt lịch bỏ sót các lượt đầu sau mỗi lần triển khai (sửa ở PR #22, chờ diễn tập lại để xác nhận).
+- Diễn tập bắt được hai lỗi: Kibana cần heap 700 MB (thiết kế ghi 450); bộ đếm đặt lịch bỏ sót các lượt đầu sau mỗi lần triển khai (PR #22).
 - Triển khai thay lần lượt từng service: mỗi chức năng gián đoạn 33–41 giây, trước là 154 giây.
 - Workflow Rollback chạy thật trên GitHub: lùi rồi tiến lại, mỗi chiều chưa tới 4 phút.
 
+## GĐ 7 đang ở đâu
+
+- **Lần 1: đủ sáu kịch bản chạy đúng trên server thật**, ngày 27/12/2026. Số liệu, ảnh: `minh-chung/README.md`.
+- Bản hỏng đi qua cả pipeline (PR #23): server tự lùi, không ai can thiệp. Đã gỡ ở PR #25.
+- Báo cáo sự cố thật: lượt đặt đầu tiên mất 13 giây vì service bị đẩy ra swap (`su-co/`), sửa ở PR #24.
+
 ## Việc tiếp theo
 
-1. Tự làm vì cần mật khẩu sudo: chụp snapshot VPS, rồi `sudo growpart /dev/sda 2 && sudo resize2fs /dev/sda2` (`03-devops.md` §9).
-2. Tự làm vì là bí mật: tạo webhook Discord, điền `DISCORD_WEBHOOK_URL` trong `~/hospital/.env` trên server.
-3. Merge PR #19, đo RAM thật khi chạy đủ 19 container, chụp ảnh Grafana và Kibana.
-4. GĐ 7: đi trọn 6 kịch bản demo hai lần, viết báo cáo sự cố, sơ đồ, gom minh chứng vào `docs/minh-chung/`.
-5. Chụp ảnh PR #3 (`demo/failing-test`, bị `ci-ok` chặn) làm minh chứng kịch bản 1. **Không merge.**
+1. Lần 2: đi trọn sáu kịch bản liền một mạch, vừa làm vừa nói như lúc bảo vệ.
+2. Luyện vấn đáp (`/van-dap`).
+3. **Không merge PR #3.**
 
 ## Đang chờ
 
-- Hai việc tự làm ở trên.
 - Hạn nộp và ngày bảo vệ.

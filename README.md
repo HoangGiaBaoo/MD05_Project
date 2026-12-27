@@ -113,7 +113,7 @@ ssh -L 3000:localhost:3000 -L 5601:localhost:5601 -L 9090:localhost:9090 -L 9093
 ## Tài liệu
 
 [Yêu cầu và quyết định](docs/00-yeu-cau.md) · [Nghiệp vụ](docs/01-nghiep-vu.md) · [Kiến trúc](docs/02-kien-truc.md) ·
-[DevOps](docs/03-devops.md)
+[DevOps](docs/03-devops.md) · [Minh chứng](docs/minh-chung/README.md)
 
 ## Quy ước Git
 
