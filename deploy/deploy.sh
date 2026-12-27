@@ -46,10 +46,11 @@ done
 
 # Thay lần lượt từng service. Thay cả loạt thì 2 vCPU phải khởi động 8 JVM cùng lúc, mọi chức năng mất hơn hai phút; từng cái một thì mỗi chức
 # năng chỉ mất vài chục giây, và bản hỏng lộ ra ở service đầu tiên, khi các service sau còn chạy bản cũ.
+# Xếp theo tên vì compose liệt kê mỗi lần một thứ tự: cố định thì đọc log biết ngay đã thay tới đâu.
 # Compose tự bật PostgreSQL và Kafka trước nếu chưa chạy. Lệnh cuối gỡ service đã bị bỏ khỏi compose và chờ tất cả healthy.
 release() {
   export IMAGE_TAG="$1"
-  for service in $(docker compose config --services); do
+  for service in $(docker compose config --services | sort); do
     docker compose up -d --wait --wait-timeout 300 "$service" || return 1
   done
   docker compose up -d --remove-orphans --wait --wait-timeout 300 && bash ./smoke-test.sh
