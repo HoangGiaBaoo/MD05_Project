@@ -25,24 +25,64 @@ chạy được và kiểm thử được; mã `BR-xx` dùng trong comment, test
 
 ## 3. Luồng chính
 
+```mermaid
+sequenceDiagram
+    actor BN as Bệnh nhân
+    actor LT as Lễ tân
+    actor BS as Bác sĩ
+    participant D as doctor-service
+    participant A as appointment-service
+    participant E as examination-service
+    participant B as billing-service
+    participant N as notification-service
+
+    BN->>D: (1) tìm bác sĩ theo chuyên khoa
+    BN->>A: (2) xem khung giờ trống
+    A->>D: ca làm việc trong ngày
+    BN->>A: (3) đặt lịch, kèm Idempotency-Key
+    A->>D: khung giờ này có thật không
+    Note over A: lịch hẹn PENDING và event<br/>ghi trong một transaction
+    A--)N: appointment.booked
+    LT->>A: (4) xác nhận
+    Note over A: CONFIRMED
+    A--)N: appointment.confirmed
+    BS->>E: (5) ghi kết quả khám
+    E->>A: lịch CONFIRMED, đúng bác sĩ? giữ lại
+    par examination.completed
+        E--)A: COMPLETED
+    and
+        E--)B: lập hóa đơn UNPAID
+    and
+        E--)N: báo có kết quả
+    end
+    B--)N: invoice.created
+    BN->>B: (6) thanh toán mô phỏng, kèm Idempotency-Key
+    Note over B: PAID. Lễ tân cũng thu được tại quầy
+    B--)N: invoice.paid
 ```
-Bệnh nhân ──(1) tìm bác sĩ theo chuyên khoa───────────► doctor-service
-          ──(2) xem khung giờ trống của bác sĩ/ngày───► appointment-service ──REST──► doctor-service (ca làm việc)
-          ──(3) đặt lịch (Idempotency-Key)────────────► appointment-service ──REST──► doctor-service (kiểm khung giờ)
-                                                          │ ghi lịch hẹn PENDING + event trong một transaction
-                                                          └─event appointment.booked ──► notification-service
-Lễ tân   ──(4) xác nhận──► CONFIRMED ─event appointment.confirmed ──► notification-service
-Bác sĩ   ──(5) ghi kết quả khám──► examination-service ──REST──► appointment-service (lịch CONFIRMED, đúng bác sĩ?)
-                                       └─event examination.completed ─┬─► appointment-service: COMPLETED
-                                                                      ├─► billing-service: tạo hóa đơn UNPAID
-                                                                      └─► notification-service: báo có kết quả
-billing-service ─event invoice.created ──► notification-service: báo có hóa đơn
-Bệnh nhân / lễ tân ──(6) thanh toán mô phỏng (Idempotency-Key)──► PAID ─event invoice.paid ──► notification-service
-```
+
+Mũi tên liền là gọi REST và chờ trả lời, mũi tên đứt là event qua Kafka. Mọi lời gọi của người dùng đều đi qua gateway.
+Hình lược bớt các lời gọi chỉ để lấy họ tên (`02-kien-truc.md` §4).
 
 ## 4. Máy trạng thái
 
 **Lịch hẹn** (`AppointmentStatus`) — trạng thái *còn hiệu lực* (đang giữ khung giờ): `PENDING`, `CONFIRMED`, `COMPLETED`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: đặt lịch
+    PENDING --> CONFIRMED: xác nhận
+    CONFIRMED --> PENDING: đổi giờ
+    PENDING --> CANCELLED: hủy
+    CONFIRMED --> CANCELLED: hủy
+    CONFIRMED --> COMPLETED: khám xong
+    CONFIRMED --> NO_SHOW: không đến
+    COMPLETED --> [*]
+    CANCELLED --> [*]
+    NO_SHOW --> [*]
+```
+
+Đổi giờ một lịch đang `PENDING` thì vẫn là `PENDING`.
 
 | Từ → Đến | Ai | Điều kiện | Event |
 |---|---|---|---|
