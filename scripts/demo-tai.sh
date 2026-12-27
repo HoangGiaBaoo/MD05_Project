@@ -14,7 +14,7 @@ login() {     # mật khẩu đi qua stdin để không hiện trong danh sách 
 }
 A="$(login benhnhan01@example.com)"; B="$(login benhnhan02@example.com)"
 [ -n "$A" ] && [ -n "$B" ] || { echo "Không đăng nhập được tài khoản demo"; exit 1; }
-api() { curl -sS -m 10 -H "Authorization: Bearer $1" "${@:3}" "$BASE/api/v1/$2"; }
+api() { curl -sS -m 30 -H "Authorization: Bearer $1" "${@:3}" "$BASE/api/v1/$2"; }
 
 DOCTOR="$(api "$A" 'doctors?size=1' | sed 's/.*"items":\[{"id":"\([^"]*\)".*/\1/')"
 slots_on() { api "$A" "appointments/available-slots?doctorId=$DOCTOR&date=$1" | grep -o '"startAt":"[^"]*"' | cut -d'"' -f4 || true; }
