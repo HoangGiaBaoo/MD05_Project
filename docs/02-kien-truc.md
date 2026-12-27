@@ -104,6 +104,7 @@ doctor-service giữ cờ "đã đặt" thì đặt lịch thành giao dịch ph
 | appointment | doctor | `GET /internal/doctors/{id}/slot?startAt=` | kiểm khung giờ khi đặt / đổi / xác nhận |
 | appointment | patient | `GET /internal/patients/{id}` | khi đặt lịch: đã có hồ sơ chưa, lấy họ tên để chép vào lịch hẹn |
 | examination | appointment | `POST /internal/appointments/{id}/start-examination?doctorId=` | trước khi lưu kết quả: lịch `CONFIRMED`? đúng bác sĩ? Đúng thì giữ lịch lại, không ai hủy hay đổi giờ được nữa |
+| billing | appointment | `GET /internal/appointments/{id}` | nhận event khám xong thì hỏi họ tên, giờ khám để ghi vào hóa đơn (event chỉ có ID) |
 | patient | identity | `GET /internal/users/{id}` | nhận event đăng ký xong thì hỏi họ tên để tạo hồ sơ (event chỉ có ID) |
 
 - OpenFeign, địa chỉ lấy từ `app.clients.<service>` (biến môi trường), ví dụ `http://doctor-service:8083`.
@@ -164,14 +165,14 @@ ngày nên payload **chỉ có ID**, giờ hẹn, mã dịch vụ, số tiền.
 | examination | `POST /examinations` | DOCTOR của lịch hẹn |
 | | `GET /examinations` · `GET /examinations/{id}` | PATIENT, DOCTOR (của mình) |
 | billing | `GET /service-prices` | đã đăng nhập |
-| | `POST/PUT /service-prices` | ADMIN |
-| | `GET /invoices` · `GET /invoices/{id}` | PATIENT (của mình), RECEPTIONIST, ADMIN |
+| | `POST /service-prices` · `PUT /service-prices/{code}` | ADMIN |
+| | `GET /invoices?status=` · `GET /invoices/{id}` | PATIENT (của mình), RECEPTIONIST, ADMIN |
 | | `POST /invoices/{id}/pay` *(Idempotency-Key)* | PATIENT (của mình), RECEPTIONIST |
 | | `POST /invoices/{id}/void` | ADMIN |
 | notification | `GET /notifications` · `POST /notifications/{id}/read` | của mình |
 
 Thành công: `{ "code": "SUCCESS", "data": …, "correlationId": … }`. Danh sách luôn phân trang (`page`, `size` ≤ 100), trừ
-chuyên khoa, ca làm việc và khung giờ: vốn ngắn hoặc đã giới hạn theo khoảng ngày.
+chuyên khoa, bảng giá, ca làm việc và khung giờ: vốn ngắn hoặc đã giới hạn theo khoảng ngày.
 Thời gian ISO-8601 UTC; "ngày" của ca làm việc hiểu theo múi giờ `Asia/Ho_Chi_Minh` (cấu hình `app.zone`).
 
 ## 7. Bảo mật

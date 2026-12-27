@@ -97,6 +97,7 @@ services:
       DOCTOR_SERVICE_URL: http://doctor-service:8083
       APPOINTMENT_SERVICE_URL: http://appointment-service:8084
       EXAMINATION_SERVICE_URL: http://examination-service:8085
+      BILLING_SERVICE_URL: http://billing-service:8086
 
   identity-service:
     <<: *service
@@ -141,6 +142,15 @@ services:
       <<: *env
       HEALTH_PORT: "8085"
       EXAMINATION_DB_PASSWORD: ${EXAMINATION_DB_PASSWORD:?}
+      APPOINTMENT_SERVICE_URL: http://appointment-service:8084
+
+  billing-service:
+    <<: *service
+    image: ghcr.io/hoanggiabaoo/hospital-billing-service:${IMAGE_TAG:?}
+    environment:
+      <<: *env
+      HEALTH_PORT: "8086"
+      BILLING_DB_PASSWORD: ${BILLING_DB_PASSWORD:?}
       APPOINTMENT_SERVICE_URL: http://appointment-service:8084
 
 networks:

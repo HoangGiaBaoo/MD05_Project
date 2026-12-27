@@ -17,6 +17,7 @@ public class FakeService {
     private volatile boolean down;
     private volatile String lastAuthorization;
     private volatile String lastQuery;
+    private volatile int callsWhileDown;
 
     public FakeService() {
         try {
@@ -32,6 +33,7 @@ public class FakeService {
             String body = answers.getOrDefault(path + "?" + lastQuery, answers.get(path));
             byte[] bytes = String.valueOf(body).getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
+            if (down) callsWhileDown++;
             exchange.sendResponseHeaders(down ? 503 : body == null ? 404 : 200, bytes.length);
             exchange.getResponseBody().write(bytes);
             exchange.close();
@@ -53,7 +55,12 @@ public class FakeService {
     }
 
     public void down(boolean value) {
+        callsWhileDown = 0;
         down = value;
+    }
+
+    public int callsWhileDown() {
+        return callsWhileDown;
     }
 
     public String lastQuery() {

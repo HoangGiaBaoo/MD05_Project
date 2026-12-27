@@ -25,6 +25,9 @@ spring:
       - id: examination
         uri: ${EXAMINATION_SERVICE_URL:http://localhost:8085}
         predicates: ["Path=/api/v1/examinations/**"]
+      - id: billing
+        uri: ${BILLING_SERVICE_URL:http://localhost:8086}
+        predicates: ["Path=/api/v1/invoices/**,/api/v1/service-prices/**"]
 management:
   server.port: 8090                        # actuator ở cổng riêng, không publish ra ngoài
   endpoints.web.exposure.include: health,info,prometheus

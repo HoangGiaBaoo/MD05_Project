@@ -41,6 +41,8 @@ DOCTOR_ID="$("${CURL[@]}" "${AUTH[@]}" "$BASE/api/v1/doctors?size=1" | sed -n 's
 expect 200 "appointment: khung giờ trống" "/api/v1/appointments/available-slots?doctorId=$DOCTOR_ID&date=$(TZ=Asia/Ho_Chi_Minh date -d tomorrow +%F)" "${AUTH[@]}"
 expect 200 "appointment: lịch hẹn của tôi" "/api/v1/appointments?size=1" "${AUTH[@]}"
 expect 200 "examination: kết quả của tôi"  "/api/v1/examinations?size=1" "${AUTH[@]}"
+expect 200 "billing: bảng giá"             "/api/v1/service-prices" "${AUTH[@]}"
+expect 200 "billing: hóa đơn của tôi"      "/api/v1/invoices?size=1" "${AUTH[@]}"
 expect 401 "không token thì bị chặn"      "/api/v1/users/me"
 expect 403 "sai vai trò thì bị chặn"      "/api/v1/users"          "${AUTH[@]}"
 expect 404 "/internal không lộ ra ngoài"  "/internal/users"        "${AUTH[@]}"
