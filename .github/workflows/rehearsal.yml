@@ -47,20 +47,22 @@ jobs:
         run: |
           ids() { docker ps -q --no-trunc --filter label=com.docker.compose.project=hospital-observability | sort; }
           before="$(ids)"; bash ~/hospital/observability.sh; [ "$before" = "$(ids)" ]
+      - name: Tạo tải demo, số lịch đặt được và bị chặn phải lên Prometheus
+        run: |
+          DEMO_PASSWORD="$(sed -n 's/^DEMO_PASSWORD=//p' .env)" bash scripts/demo-tai.sh http://localhost | tee /tmp/demo.txt
+          [ "$(grep -c '201.*409\|409.*201' /tmp/demo.txt)" = 5 ]      # khung giờ nào cũng đúng một người được
+          value() { curl -s http://localhost:9090/api/v1/query --data-urlencode "query=$1" | sed -n 's/.*,"\([0-9.]*\)"\]}.*/\1/p'; }
+          for _ in $(seq 20); do
+            seen="$(value appointments_booked_total) $(value appointments_slot_conflict_total)"
+            [ "$seen" = "5 5" ] && break; sleep 3
+          done
+          echo "đặt được, bị chặn: $seen"; [ "$seen" = "5 5" ]
       - name: TAM - tao tai va chup man hinh
         run: &shoot |
           mkdir -p /tmp/shots && cd /tmp && npm i --silent --no-fund --no-audit puppeteer-core >/dev/null 2>&1
           env_of() { sed -n "s/^$1=//p" ~/hospital/.env | head -1; }
-          TOKEN="$(curl -s -H 'Content-Type: application/json' -d "{\"email\":\"$(env_of SMOKE_EMAIL)\",\"password\":\"$(env_of SMOKE_PASSWORD)\"}" localhost/api/v1/auth/login | sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p')"
-          DOC="$(curl -s -H "Authorization: Bearer $TOKEN" 'localhost/api/v1/doctors?size=1' | sed -n 's/.*"items":\[{"id":"\([^"]*\)".*/\1/p')"
-          DAY="$(TZ=Asia/Ho_Chi_Minh date -d tomorrow +%F)"
-          for i in $(seq 25); do
-            for path in "doctors?size=5" "appointments/available-slots?doctorId=$DOC&date=$DAY" "invoices?size=5" "notifications?size=5" "patients/me" "examinations?size=5"; do
-              curl -s -o /dev/null -H "Authorization: Bearer $TOKEN" -H "X-Correlation-Id: demo-trace-$i" "localhost/api/v1/$path" &
-            done; wait; sleep 0.7
-          done
           sleep 15
-          PW="$(env_of GRAFANA_ADMIN_PASSWORD)" node - <<'JS'
+          TRACE="$(sed -n 's/.*correlationId : "\(.*\)"$/\1/p' /tmp/demo.txt)" PW="$(env_of GRAFANA_ADMIN_PASSWORD)" node - <<'JS'
           const p = require('/tmp/node_modules/puppeteer-core');
           (async () => {
             const b = await p.launch({executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox']});
@@ -72,7 +74,7 @@ jobs:
               await new Promise(r => setTimeout(r, 6000)); await pg.screenshot({path: `/tmp/shots/${n}-${name}.png`});
             }
             const k = await b.newPage(); await k.setViewport({width: 1600, height: 900});
-            await k.goto("http://localhost:5601/app/discover#/view/hospital-trace?_g=(time:(from:now-15m,to:now))&_a=(query:(language:kuery,query:'correlationId:%22demo-trace-5%22'))", {waitUntil: 'networkidle2', timeout: 60000}).catch(e => console.log(e.message));
+            await k.goto("http://localhost:5601/app/discover#/view/hospital-trace?_g=(time:(from:now-15m,to:now))&_a=(query:(language:kuery,query:'correlationId:%22" + process.env.TRACE + "%22'))", {waitUntil: 'networkidle2', timeout: 60000}).catch(e => console.log(e.message));
             await new Promise(r => setTimeout(r, 8000)); await k.screenshot({path: `/tmp/shots/${n}-kibana.png`});
             await b.close();
           })();

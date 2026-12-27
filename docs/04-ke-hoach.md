@@ -33,8 +33,8 @@ compose, `prometheus.yml`, route gateway. Dùng `/ke-hoach <việc>` để chia 
 |---|---|---|---|
 | 1 | CI chặn thay đổi lỗi | Nhánh `demo/failing-test` làm sai một test của `AppointmentStatus` | PR đỏ, nút merge bị khóa; sửa lại → xanh |
 | 2 | Merge → image → server | Một thay đổi nhỏ nhìn thấy được (đổi một `message` trả về; `/actuator` không mở ra ngoài nên đừng dùng để khoe) | Actions, tag SHA trên GHCR, `.release` trên server |
-| 3 | Metrics thay đổi | Script gửi 200 request đặt / xem lịch | Grafana: request/s, p95, `appointments_booked_total` tăng |
-| 4 | Truy vết Correlation ID | Đặt lịch → lấy `X-Correlation-Id` ở header trả về | Kibana: log gateway → appointment → doctor → notification cùng một mã |
+| 3 | Metrics thay đổi | `scripts/demo-tai.sh http://<server>`: 200 request xem lịch, rồi hai bệnh nhân tranh 5 khung giờ | Grafana › Tổng quan: request/s, p95, *Đặt lịch mỗi phút* có cả "đặt được" và "bị chặn vì trùng giờ" |
+| 4 | Truy vết Correlation ID | Mã do `demo-tai.sh` in ra ở dòng cuối, hoặc `X-Correlation-Id` ở header trả về khi đặt lịch trên web | Kibana: log gateway → appointment → doctor → notification cùng một mã |
 | 5 | Service chết | `docker compose stop billing-service`, rồi ghi một kết quả khám | Cảnh báo `ServiceDown`; ghi kết quả khám **vẫn thành công**; bật lại billing → hóa đơn tự xuất hiện |
 | 6 | Bản lỗi và rollback | Nhánh `demo/broken-release`: test vẫn xanh nhưng readiness luôn DOWN khi chạy profile `prod` | `deploy.sh` phát hiện, tự lùi bản, job đỏ, web vẫn chạy |
 
