@@ -42,10 +42,10 @@ Kịch bản 5 là chỗ chứng minh được giá trị của outbox + Kafka �
 
 ## 4. Sản phẩm bàn giao (mục 10 đề cương)
 
-- [ ] Source + lịch sử commit trên GitHub
+- [x] Source + lịch sử commit trên GitHub
 - [x] Sơ đồ kiến trúc, sơ đồ luồng nghiệp vụ, mô tả API (`docs/`, Swagger)
 - [x] Dockerfile, Docker Compose, `.env.example` không chứa bí mật
 - [x] Workflow CI/CD + liên kết image GHCR
 - [x] Cấu hình Prometheus, Grafana, EFK
 - [ ] Báo cáo test, kết quả Trivy, minh chứng rollback ([docs/minh-chung/](minh-chung/README.md)): còn thiếu ảnh Grafana, Kibana, Discord
-- [ ] README: cài đặt, triển khai, vận hành, xử lý lỗi
+- [x] README: cài đặt, triển khai, vận hành, xử lý lỗi
