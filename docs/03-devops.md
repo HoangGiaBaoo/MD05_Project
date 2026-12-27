@@ -223,13 +223,13 @@ VPS Ubuntu 24.04, **2 vCPU / 6 GB RAM / 40 GB đĩa**, 2 GB swap — chính là 
 | 7 service × ~300 MB | ~2,1 GB | đo trên VPS vài phút sau khi khởi động, 27/12/2026; sau 17.000 request thì ~310 MB |
 | Kafka 374 · gateway 153 · web 4 · PostgreSQL 134 MB | ~0,7 GB | đo cùng lúc, đủ 7 database |
 | Hệ điều hành + Docker | ~0,65 GB | đo trên VPS, 27/12/2026 |
-| Elasticsearch 890 · Kibana 850 MB | ~1,75 GB | đo trên runner của GitHub, 27/12/2026. Heap của Kibana dưới 700 MB thì không khởi động được |
-| Grafana 240 · Prometheus 45 · Alertmanager, Fluent Bit, 2 exporter 35 MB | ~0,3 GB | đo cùng lúc, vài phút sau khi bật |
-| **Tổng** | **~5,5 GB** trên 5,8 GB | sát, có thêm 2 GB swap |
+| Elasticsearch 920 · Kibana 860 MB | ~1,75 GB | đo trên runner của GitHub, 27/12/2026. Heap của Kibana dưới 700 MB thì không khởi động được |
+| Grafana 280 · Prometheus 75 · Alertmanager, Fluent Bit, 2 exporter 65 MB | ~0,4 GB | đo cùng lúc, 7 phút sau khi bật |
+| **Tổng** | **~5,6 GB** trên 5,8 GB | sát, có thêm 2 GB swap |
 
 - **QLTT và torano phải dừng** vì cùng giữ cổng 80. Đã dừng cả hai, cùng `nginx-8080`, `nginx-8081`, ngày 26/12/2026; dữ liệu còn nguyên trong volume.
   Bật lại: `cd ~/qltt` hoặc `cd ~/torano` rồi `docker compose start`. Push lên `main` của một trong hai repo đó sẽ tự bật nó lại và chiếm cổng 80.
-- Trước GĐ 6 máy còn trống 2,5 GB RAM (27/12/2026), phần giám sát và log cần khoảng 2,1 GB. Chật thì tắt Kibana khi không dùng (`docker compose stop kibana`): log vẫn được gom, bật lại là tra được.
+- Trước GĐ 6 máy còn trống 2,5 GB RAM (27/12/2026), phần giám sát và log cần khoảng 2,2 GB. Chật thì tắt Kibana khi không dùng (`docker compose stop kibana`): log vẫn được gom, bật lại là tra được.
 - **Mở rộng đĩa trước**: ổ 40 GB nhưng phân vùng mới 20 GB, còn trống 4,5 GB (26/12/2026), không đủ cho image của Elasticsearch, Kibana và các bản để rollback.
   `sda2` là phân vùng cuối nên mở được khi máy đang chạy: `sudo growpart /dev/sda 2` rồi `sudo resize2fs /dev/sda2`. Chụp snapshot trước.
 

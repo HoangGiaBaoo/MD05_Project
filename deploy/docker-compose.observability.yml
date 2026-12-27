@@ -38,7 +38,7 @@ services:
   grafana:
     <<: *base
     image: grafana/grafana:13.4.1
-    mem_limit: 320m
+    mem_limit: 400m
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
       GF_ANALYTICS_REPORTING_ENABLED: "false"
@@ -88,6 +88,8 @@ services:
       ELASTICSEARCH_HOSTS: http://elasticsearch:9200
       NODE_OPTIONS: --max-old-space-size=700    # đã đo: 600 thì hết heap ngay lúc khởi động
       TELEMETRY_OPTIN: "false"
+      TELEMETRY_ALLOWCHANGINGOPTINSTATUS: "false"          # hai dòng này chỉ để ẩn thông báo thừa trên giao diện
+      SECURITY_SHOWINSECURECLUSTERWARNING: "false"
     ports: ["127.0.0.1:5601:5601"]
     healthcheck: { test: ["CMD-SHELL", "curl -fs localhost:5601/api/status >/dev/null"], interval: 10s, timeout: 5s, retries: 30 }
 

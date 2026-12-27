@@ -54,7 +54,7 @@ jobs:
           TOKEN="$(curl -s -H 'Content-Type: application/json' -d "{\"email\":\"$(env_of SMOKE_EMAIL)\",\"password\":\"$(env_of SMOKE_PASSWORD)\"}" localhost/api/v1/auth/login | sed -n 's/.*"accessToken":"\([^"]*\)".*/\1/p')"
           DOC="$(curl -s -H "Authorization: Bearer $TOKEN" 'localhost/api/v1/doctors?size=1' | sed -n 's/.*"items":\[{"id":"\([^"]*\)".*/\1/p')"
           DAY="$(TZ=Asia/Ho_Chi_Minh date -d tomorrow +%F)"
-          for i in $(seq 70); do
+          for i in $(seq 25); do
             for path in "doctors?size=5" "appointments/available-slots?doctorId=$DOC&date=$DAY" "invoices?size=5" "notifications?size=5" "patients/me" "examinations?size=5"; do
               curl -s -o /dev/null -H "Authorization: Bearer $TOKEN" -H "X-Correlation-Id: demo-trace-$i" "localhost/api/v1/$path" &
             done; wait; sleep 0.7

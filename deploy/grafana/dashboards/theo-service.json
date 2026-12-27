@@ -497,6 +497,7 @@
             "mode": "palette-classic"
           },
           "custom": {
+            "axisSoftMax": null,
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 0,
@@ -553,6 +554,7 @@
             "mode": "palette-classic"
           },
           "custom": {
+            "axisSoftMax": null,
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 0,
@@ -609,6 +611,7 @@
             "mode": "palette-classic"
           },
           "custom": {
+            "axisSoftMax": null,
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 0,
@@ -687,6 +690,7 @@
             "mode": "palette-classic"
           },
           "custom": {
+            "axisSoftMax": null,
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 0,
@@ -774,6 +778,7 @@
             "mode": "palette-classic"
           },
           "custom": {
+            "axisSoftMax": 0.05,
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 0,
@@ -830,6 +835,7 @@
             "mode": "palette-classic"
           },
           "custom": {
+            "axisSoftMax": 0.05,
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 0,
@@ -920,6 +926,7 @@
             "mode": "palette-classic"
           },
           "custom": {
+            "axisSoftMax": 5,
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 0,
@@ -1022,6 +1029,7 @@
             "mode": "palette-classic"
           },
           "custom": {
+            "axisSoftMax": 5,
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 0,
@@ -1094,6 +1102,7 @@
             "mode": "palette-classic"
           },
           "custom": {
+            "axisSoftMax": 5,
             "drawStyle": "line",
             "lineWidth": 2,
             "fillOpacity": 0,
