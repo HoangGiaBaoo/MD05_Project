@@ -82,7 +82,8 @@ lần chạy, đi qua stdin, nằm trong thư mục tạm và bị xóa khi scri
 
 1. `flock` để không có hai lần chạy chồng nhau. Đọc `.release` → `PREV`.
 2. Kiểm compose và `.env` đọc được, rồi kéo các image của ta, thử lại 3 lần. Hỏng ở đây ⇒ thoát, **chưa đụng** container hay file nào.
-3. `IMAGE_TAG=<sha> docker compose up -d --wait --wait-timeout 300` — chờ mọi healthcheck `healthy`.
+3. Thay **lần lượt từng service**, mỗi service `healthy` rồi mới sang service kế tiếp. Bản hỏng lộ ra ở service đầu tiên, các service sau chưa bị đụng tới.
+   Trong vài phút đó bản mới và bản cũ chạy lẫn nhau, nên API nội bộ và event cũng phải theo quy tắc *chỉ thêm* ở dưới.
 4. `smoke-test.sh`, đi từ cửa vào như người dùng: trang web mở được, đăng nhập → 200, không token → 401, sai vai trò → 403, `/internal/**` và
    `/actuator/**` → 404 (Nginx chặn; phần gateway chặn do `GatewayIT` kiểm). Tài khoản dùng để kiểm là tài khoản riêng, email không công bố: tài khoản demo
    thì ai cũng gõ sai 5 lần để khóa được, và mọi lần triển khai sẽ đỏ. **Chỉ đọc**, không để lại dữ liệu rác. Mỗi service thêm vào phải có một dòng ở đây.
