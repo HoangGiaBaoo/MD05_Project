@@ -13,6 +13,9 @@ COPY . .
 RUN --mount=type=cache,target=/root/.gradle,sharing=locked --mount=type=bind,from=gradle-deps,target=/gradle-deps \
     chmod +x gradlew && GRADLE_RO_DEP_CACHE=/gradle-deps ./gradlew --no-daemon ":${SERVICE}:bootJar" \
     && cp ${SERVICE}/build/libs/*.jar /app.jar
+# Tách jar thành từng tầng. Thư viện (100 MB) giống nhau giữa các bản và giữa các service nên server chỉ lưu một lần; mỗi bản mới
+# chỉ thêm phần code. Đặt lại ngày sửa file vì ngày cũng nằm trong mã băm của tầng: khác ngày là thành tầng khác.
+RUN java -Djarmode=tools -jar /app.jar extract --layers --destination /layers && find /layers -exec touch -hd @0 {} +
 
 FROM eclipse-temurin:21-jre-alpine AS runtime
 LABEL org.opencontainers.image.source="https://github.com/HoangGiaBaoo/MD05_Project"
@@ -20,7 +23,10 @@ LABEL org.opencontainers.image.source="https://github.com/HoangGiaBaoo/MD05_Proj
 RUN apk upgrade --no-cache
 RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
 WORKDIR /app
-COPY --from=build /app.jar app.jar
+COPY --from=build /layers/dependencies/ ./
+COPY --from=build /layers/spring-boot-loader/ ./
+COPY --from=build /layers/snapshot-dependencies/ ./
+COPY --from=build /layers/application/ ./
 USER app
 ENV HEALTH_PORT=8080 TZ=Asia/Ho_Chi_Minh
 # Dạng shell để đọc HEALTH_PORT lúc chạy: mỗi service một cổng, compose truyền vào.

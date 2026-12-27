@@ -50,6 +50,9 @@ Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh)
 ## 4. Image
 
 - Một `Dockerfile` ở gốc, `--build-arg SERVICE=appointment-service`; multi-stage (JDK build → JRE alpine chạy), user không phải root, `HEALTHCHECK`.
+- Jar được tách tầng: thư viện (100 MB) là một tầng giống hệt nhau giữa các bản và các service, phần code chỉ khoảng 100 KB. Để nguyên một
+  file jar thì mỗi lần triển khai chiếm thêm gần 1 GB trên server, vì Docker ở đó giữ cả bản nén lẫn bản đã bung.
+- CI dùng lại thư viện Gradle của các lượt trước (`gradle-deps`), nếu không mỗi service tải hơn 700 file và Maven Central trả lỗi 429.
 - Tầng chạy có `apk upgrade`, vì image nền ra chậm hơn bản vá. CI luôn build lại tầng này (`pull: true`, `no-cache-filters: runtime`);
   lấy từ cache thì bản vá bị đóng băng. Lần quét đầu 25/12/2026: web 39 lỗ hổng HIGH/CRITICAL, identity 4; sau khi vá còn 0.
 - Lỗ hổng ở thư viện Java: ghim bản vá trong `dependencyManagement` của `build.gradle`, kèm ngày. Mỗi lần nâng Boot phải xem lại:
