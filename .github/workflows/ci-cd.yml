@@ -26,6 +26,11 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: '21' }
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Module nào cũng phải có trong ma trận integration-test
+        run: |   # quên khai báo thì test của module đó không chạy mà CI vẫn xanh
+          for module in $(grep -oE "[a-z]+-(lib|gateway|service)" settings.gradle | sort -u); do
+            grep -qE "module: \[.*\b$module\b" .github/workflows/ci-cd.yml || { echo "::error::Thiếu $module"; exit 1; }
+          done
       - run: ./gradlew checkstyleMain test jacocoTestReport --continue
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -35,19 +40,25 @@ jobs:
             **/build/reports/**
             **/build/test-results/**
 
+  # Mỗi module có PostgreSQL và Kafka riêng nên chạy được trên các máy khác nhau cùng lúc. Chung một máy thì chúng giành nhau CPU, chạy
+  # song song cũng chỉ nhanh hơn 15%.
   integration-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [common-lib, api-gateway, identity-service, patient-service, doctor-service, appointment-service, examination-service, billing-service, notification-service]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { distribution: temurin, java-version: '21' }
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - run: ./gradlew integrationTest --continue   # Testcontainers dùng Docker có sẵn của runner
+      - run: ./gradlew ":${{ matrix.module }}:integrationTest"   # Testcontainers dùng Docker có sẵn của runner
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: integration-test-report
+          name: integration-test-report-${{ matrix.module }}
           path: '**/build/reports/tests/integrationTest/**'
 
   # Những file này không có compiler nào soát: sai thì tới lúc lên server mới biết.

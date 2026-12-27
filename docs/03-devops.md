@@ -36,7 +36,7 @@ Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh)
 | Job | Chạy | Ghi chú |
 |---|---|---|
 | `quality` | `./gradlew checkstyleMain test jacocoTestReport` | Luôn upload báo cáo test + JaCoCo làm artifact (`if: always()`) |
-| `integration-test` | `./gradlew integrationTest` | Runner Ubuntu có sẵn Docker cho Testcontainers; upload báo cáo |
+| `integration-test` | ma trận theo module: `./gradlew :<module>:integrationTest` | Mỗi module một runner, có sẵn Docker cho Testcontainers; upload báo cáo. Job `quality` kiểm module nào cũng có trong ma trận |
 | `deploy-config` | ShellCheck, `docker compose config`, `promtool check config` và `test rules`, `amtool check-config`, Fluent Bit `--dry-run` | File cấu hình không có compiler nào soát. Kiểm bằng đúng phiên bản image sẽ chạy |
 | `images` | ma trận theo service đã có: build (`load: true`) → Trivy → push | `needs: quality, integration-test`. Chỉ push khi là `main`; SHA đã có image thì không ghi đè |
 | `ci-ok` | Đỏ nếu một trong các job trên không thành công | Check duy nhất branch protection yêu cầu: mỗi service trong ma trận là một check riêng, thêm service mà quên khai báo là hở |
@@ -87,7 +87,8 @@ lần chạy, đi qua stdin, nằm trong thư mục tạm và bị xóa khi scri
 
 1. `flock` để không có hai lần chạy chồng nhau. Đọc `.release` → `PREV`.
 2. Kiểm compose và `.env` đọc được, rồi kéo các image của ta, thử lại 3 lần. Hỏng ở đây ⇒ thoát, **chưa đụng** container hay file nào.
-3. `IMAGE_TAG=<sha> docker compose up -d --wait --wait-timeout 300` — chờ mọi healthcheck `healthy`.
+3. Thay **lần lượt từng service**, mỗi service `healthy` rồi mới sang service kế tiếp. Bản hỏng lộ ra ở service đầu tiên, các service sau chưa bị đụng tới.
+   Trong vài phút đó bản mới và bản cũ chạy lẫn nhau, nên API nội bộ và event cũng phải theo quy tắc *chỉ thêm* ở dưới.
 4. `smoke-test.sh`, đi từ cửa vào như người dùng: trang web mở được, đăng nhập → 200, không token → 401, sai vai trò → 403, `/internal/**` và
    `/actuator/**` → 404 (Nginx chặn; phần gateway chặn do `GatewayIT` kiểm). Tài khoản dùng để kiểm là tài khoản riêng, email không công bố: tài khoản demo
    thì ai cũng gõ sai 5 lần để khóa được, và mọi lần triển khai sẽ đỏ. **Chỉ đọc**, không để lại dữ liệu rác. Mỗi service thêm vào phải có một dòng ở đây.
@@ -96,6 +97,53 @@ lần chạy, đi qua stdin, nằm trong thư mục tạm và bị xóa khi scri
    Bước này chạy nốt cả khi SSH đứt, bấm Cancel hay không ghi được nhật ký.
 
 Trước khi deploy, workflow so SHA với `.release`: server đang chạy bản mới hơn (là con cháu của commit này) thì bỏ qua.
+
+### `observability.sh` làm gì
+
+Chạy sau `deploy.sh`, cập nhật stack giám sát. Hỏng ở đây thì job đỏ nhưng ứng dụng vẫn đang chạy bản mới, không lùi.
+
+1. Thiếu image mà đĩa còn dưới 10 GB ⇒ dừng. Kéo tới lúc đầy đĩa thì PostgreSQL và Kafka của ứng dụng cũng hết chỗ ghi.
+2. Bật Elasticsearch, nạp mẫu chỉ mục **trước khi** Fluent Bit gửi dòng log đầu tiên. Sau đó bật phần còn lại.
+3. Gửi `SIGHUP` cho Prometheus, Alertmanager, Fluent Bit để nạp cấu hình mới mà không khởi động lại; Grafana tự đọc lại dashboard. Nạp data view vào Kibana.
+4. `smoke-observability.sh`: đủ 10 nguồn số liệu, có quy tắc cảnh báo, có dashboard, và **một request thật truy vết được trong Elasticsearch** qua web →
+   gateway → appointment → doctor. Container healthy mà không có dữ liệu thì cũng như không.
+
+### Rollback và database
+
+Rollback **chỉ lùi image, không lùi database**. Vì vậy mọi migration phải chạy được với cả bản code trước đó:
+
+| Muốn | Làm |
+|---|---|
+| Thêm cột | Cho phép NULL hoặc có `DEFAULT` |
+| Đổi tên / xóa cột | Hai lần phát hành: bản N thêm cột mới và ghi cả hai; bản N+1 mới bỏ cột cũ |
+| Sửa migration đã merge | Không bao giờ. Thêm `V<n+1>__…` |
+
+Event cũng vậy: chỉ thêm trường, bên nhận bỏ qua trường lạ.
+
+Lùi bằng tay: Actions › **Rollback** › Run workflow › dán SHA. SHA phải nằm trên `main`, có image (commit chỉ đổi tài liệu không build nên không có)
+và đã có `deploy/smoke-test.sh`, tức là từ GĐ 3 trở đi. **Lùi xong phải revert commit hỏng trên `main` trước lần merge kế tiếp**: lần merge đó chứa cả
+commit hỏng nên sẽ đưa nó trở lại.
+
+### Đã diễn tập trên server, 26/12/2026
+
+| Tình huống | Kết quả |
+|---|---|
+| Triển khai lần đầu | 128 giây, phần lớn là tải image |
+| Tag không phải SHA · SHA không có image · compose sai cú pháp | Từ chối, container đang chạy không bị đụng tới |
+| Hai lần deploy chồng nhau | Lần sau bị từ chối |
+| Container `unhealthy` | Tự lùi, 65 giây từ lúc bắt đầu tới lúc bản cũ chạy lại |
+| Mọi container healthy nhưng smoke test hỏng | Tự lùi, smoke test cũng về bản cũ |
+| Container `unhealthy`, SSH bị cắt sau 8 giây và không ghi được `releases.log` | Script tự chạy nốt và lùi về bản cũ |
+
+Mỗi service chỉ chạy một container nên deploy không phải zero-downtime. Đo trên server, hỏi từng service mỗi giây trong lúc triển khai, 27/12/2026:
+
+| Cách thay | Mỗi chức năng gián đoạn |
+|---|---|
+| Cả loạt, 7 service cùng khởi động | 154 giây, mọi chức năng cùng lúc |
+| Lần lượt từng service (đang dùng) | 33–41 giây: 12 giây chung khi thay gateway, 20–27 giây khi thay chính service đó |
+
+Cả lượt triển khai mất 5 phút. Không service nào chết quá 1 phút nên cảnh báo `ServiceDown` không kêu oan. `start-period` của healthcheck vẫn để 180
+giây: lần dựng đầu tiên hoặc khi cả máy khởi động lại thì mọi service vẫn lên cùng lúc.
 
 ### `observability.sh` làm gì
 
