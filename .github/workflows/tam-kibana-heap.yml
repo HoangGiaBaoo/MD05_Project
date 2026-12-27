@@ -1,0 +1,22 @@
+name: TAM Kibana heap
+on: { pull_request: { paths: ['.github/workflows/tam-kibana-heap.yml'] } }
+permissions: { contents: read }
+jobs:
+  heap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy: { fail-fast: false, matrix: { heap: [500, 550, 600, 700] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: |
+          docker network create hospital-backend; docker network create hospital-data
+          cd deploy; export DISCORD_WEBHOOK_URL=x GRAFANA_ADMIN_PASSWORD=x COMPOSE_FILE=docker-compose.observability.yml
+          sed -i 's/max-old-space-size=700/max-old-space-size=${{ matrix.heap }}/' docker-compose.observability.yml
+          docker compose pull -q elasticsearch kibana; s=$SECONDS
+          docker compose up -d --wait --wait-timeout 200 kibana 2>&1 | tail -2 || true
+          echo "KET QUA heap=${{ matrix.heap }} len sau $((SECONDS-s))s"
+          for i in 1 2 3; do sleep 20
+            for u in /app/discover /app/home /api/status /api/data_views; do curl -s -o /dev/null -w "%{http_code} " localhost:5601$u; done
+            docker stats --no-stream --format 'KET QUA heap=${{ matrix.heap }} {{.Name}} {{.MemUsage}}'
+          done
+          echo "KET QUA heap=${{ matrix.heap }} khoi dong lai: $(docker inspect -f '{{.RestartCount}}' hospital-observability-kibana-1), het heap: $(docker logs hospital-observability-kibana-1 2>&1 | grep -c 'heap out of memory')"
