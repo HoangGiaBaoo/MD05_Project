@@ -1,0 +1,26 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+rule_files: [alerts.yml]
+alerting:
+  alertmanagers: [{ static_configs: [{ targets: ["alertmanager:9093"] }] }]
+scrape_configs:
+  - job_name: services
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - api-gateway:8090          # cổng quản trị riêng của gateway
+          - identity-service:8081
+          - patient-service:8082
+          - doctor-service:8083
+          - appointment-service:8084
+          - examination-service:8085
+          - billing-service:8086
+          - notification-service:8087
+    relabel_configs: &application     # có nhãn application cả khi service CHẾT (nhãn do Micrometer gắn thì lúc đó không còn)
+      - { source_labels: [__address__], regex: "([^:]+):.*", target_label: application }
+    metric_relabel_configs:           # nhãn trùng tên của Micrometer bị Prometheus đổi thành exported_application, thừa
+      - { regex: exported_application, action: labeldrop }
+  - job_name: infrastructure
+    static_configs: [{ targets: ["kafka-exporter:9308", "node-exporter:9100"] }]
+    relabel_configs: *application

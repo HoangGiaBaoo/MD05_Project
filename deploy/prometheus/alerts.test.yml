@@ -1,0 +1,68 @@
+# promtool test rules alerts.test.yml — dựng số liệu giả, kiểm cảnh báo bật đúng lúc và không bật oan.
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+tests:
+  - name: service chết đúng 1 phút thì báo, vừa khởi động lại thì không
+    interval: 15s
+    input_series:
+      - { series: 'up{job="services", application="billing-service"}', values: "1x4 0x20" }      # chết từ 1m15s
+      - { series: 'up{job="services", application="doctor-service"}', values: "1x4 0x2 1x20" }   # chỉ 45 giây
+    alert_rule_test:
+      - { eval_time: 2m, alertname: ServiceDown, exp_alerts: [] }
+      - eval_time: 3m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: services, application: billing-service }
+            exp_annotations: { summary: "billing-service không phản hồi hơn 1 phút" }
+
+  - name: 10% request lỗi thì báo; healthcheck hỏng không tính là lỗi của người dùng
+    interval: 15s
+    input_series:
+      - { series: 'http_server_requests_seconds_count{application="billing-service", status="200", uri="/api/v1/invoices"}', values: "0+9x40" }
+      - { series: 'http_server_requests_seconds_count{application="billing-service", status="503", uri="/api/v1/invoices"}', values: "0+1x40" }
+      - { series: 'http_server_requests_seconds_count{application="doctor-service", status="200", uri="/api/v1/doctors"}', values: "0+9x40" }
+      - { series: 'http_server_requests_seconds_count{application="doctor-service", status="503", uri="/actuator/health/{*path}"}', values: "0+9x40" }
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels: { severity: warning, application: billing-service }
+            exp_annotations: { summary: "billing-service: 10% request lỗi 5xx" }
+
+  - name: billing chết, event dồn lại quá 20 trong 2 phút thì báo
+    interval: 15s
+    input_series:
+      - { series: 'kafka_consumergroup_lag{consumergroup="billing-service", topic="examination.events", partition="0"}', values: "0x4 15x40" }
+      - { series: 'kafka_consumergroup_lag{consumergroup="billing-service", topic="examination.events", partition="1"}', values: "0x4 10x40" }
+      - { series: 'kafka_consumergroup_lag{consumergroup="patient-service", topic="user.events", partition="0"}', values: "20x44" }
+      - { series: 'kafka_consumergroup_lag{consumergroup="billing-service-dlt-resend", topic="billing-service.dlt", partition="0"}', values: "50x44" }
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ConsumerLagging
+        exp_alerts:
+          - exp_labels: { severity: warning, consumergroup: billing-service }
+            exp_annotations: { summary: "billing-service còn 25 event chưa xử lý" }
+
+  - name: event vào dead letter, outbox kẹt, đĩa gần đầy
+    interval: 15s
+    input_series:
+      - { series: 'events_dead_lettered_total{application="billing-service"}', values: "0x4 1x40" }
+      - { series: 'outbox_pending_events{application="appointment-service"}', values: "21x44" }
+      - { series: 'node_filesystem_avail_bytes{application="node-exporter", mountpoint="/"}', values: "10x44" }
+      - { series: 'node_filesystem_size_bytes{application="node-exporter", mountpoint="/"}', values: "100x44" }
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: EventDeadLettered
+        exp_alerts:
+          - exp_labels: { severity: warning, application: billing-service }
+            exp_annotations: { summary: "billing-service: có event xử lý thất bại, nằm ở topic billing-service.dlt" }
+      - eval_time: 3m
+        alertname: OutboxStuck
+        exp_alerts:
+          - exp_labels: { severity: warning, application: appointment-service }
+            exp_annotations: { summary: "appointment-service: 21 event chưa gửi được, kiểm Kafka" }
+      - eval_time: 6m
+        alertname: DiskAlmostFull
+        exp_alerts:
+          - exp_labels: { severity: warning, application: node-exporter, mountpoint: / }
+            exp_annotations: { summary: "Ổ đĩa máy chủ đã dùng 90%" }

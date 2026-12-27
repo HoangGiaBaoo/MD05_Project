@@ -1,0 +1,20 @@
+{
+  "index_patterns": ["hospital-logs-*"],
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0,
+      "index.lifecycle.name": "hospital-logs"
+    },
+    "mappings": {
+      "dynamic_templates": [
+        { "strings": { "match_mapping_type": "string", "mapping": { "type": "keyword", "ignore_above": 1024 } } }
+      ],
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "message": { "type": "text" },
+        "error": { "properties": { "stack_trace": { "type": "text" } } }
+      }
+    }
+  }
+}

@@ -1,0 +1,53 @@
+service:
+  flush: 2
+  log_level: info
+  hot_reload: on           # observability.sh gửi SIGHUP để nạp cấu hình mới
+  scheduler.cap: 60        # chờ tối đa 60 giây giữa hai lần gửi lại
+
+parsers:
+  - name: docker_file
+    format: json
+    time_key: time
+    time_format: "%Y-%m-%dT%H:%M:%S.%LZ"
+  - name: ecs              # lấy @timestamp làm giờ của bản ghi rồi BỎ trường đó: để nguyên thì output es
+    format: json           # thêm @timestamp lần nữa, Elasticsearch từ chối vì trùng trường
+    time_key: "@timestamp"
+    time_format: "%Y-%m-%dT%H:%M:%S.%LZ"
+    time_keep: off
+
+pipeline:
+  inputs:
+    - name: tail
+      path: /var/lib/docker/containers/*/*-json.log
+      parser: docker_file
+      tag: app.*
+      db: /state/tail.db   # nhớ vị trí đã đọc, khởi động lại không gửi trùng
+      mem_buf_limit: 10MB
+      skip_long_lines: on
+  filters:
+    - name: grep           # máy này còn container của project khác
+      match: app.*
+      regex: $attrs['com.docker.compose.project'] ^hospital$
+    - name: modify         # service ghi trường log dạng {level, logger}, Docker cũng đặt tên dòng log là "log": để trùng tên thì
+      match: app.*         # một chỉ mục có hai kiểu dữ liệu và Elasticsearch từ chối một nửa
+      rename: log raw
+    - name: parser         # dòng không phải JSON (PostgreSQL, Kafka, nginx) thì không khớp, giữ nguyên trong raw
+      match: app.*
+      key_name: raw
+      parser: ecs
+      reserve_data: on
+    - name: lua
+      match: app.*
+      script: /fluent-bit/etc/normalize.lua
+      call: normalize
+  outputs:
+    - name: es
+      match: app.*
+      host: elasticsearch
+      port: 9200
+      logstash_format: on
+      logstash_prefix: hospital-logs
+      suppress_type_name: on
+      generate_id: on      # gửi lại cả lô thì dòng đã lưu không bị nhân đôi
+      trace_error: on      # Elasticsearch từ chối dòng nào thì in ra lý do
+      retry_limit: 30      # Elasticsearch chết khoảng nửa giờ vẫn không mất log

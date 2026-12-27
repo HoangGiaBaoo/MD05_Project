@@ -1,0 +1,35 @@
+# Kiểm bằng deploy/prometheus/alerts.test.yml: promtool test rules alerts.test.yml
+groups:
+  - name: hospital
+    rules:
+      - alert: ServiceDown            # gồm cả hai exporter: kafka-exporter chết thì ConsumerLagging im lặng
+        expr: up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "{{ $labels.application }} không phản hồi hơn 1 phút" }
+      - alert: HighErrorRate          # bỏ /actuator: healthcheck gọi liên tục, tính vào là làm loãng tỷ lệ lỗi
+        expr: |
+          sum by (application) (rate(http_server_requests_seconds_count{status=~"5..", uri!~"/actuator.*"}[2m]))
+            / sum by (application) (rate(http_server_requests_seconds_count{uri!~"/actuator.*"}[2m])) > 0.05
+        for: 2m
+        labels: { severity: warning }
+        annotations: { summary: "{{ $labels.application }}: {{ $value | humanizePercentage }} request lỗi 5xx" }
+      - alert: EventDeadLettered
+        expr: increase(events_dead_lettered_total[5m]) > 0
+        labels: { severity: warning }
+        annotations: { summary: "{{ $labels.application }}: có event xử lý thất bại, nằm ở topic {{ $labels.application }}.dlt" }
+      - alert: ConsumerLagging        # group ...-dlt-resend là của resend-dead-letters.sh, chỉ đọc khi có người chạy
+        expr: sum by (consumergroup) (kafka_consumergroup_lag{consumergroup!~".*-dlt-resend"}) > 20
+        for: 2m
+        labels: { severity: warning }
+        annotations: { summary: "{{ $labels.consumergroup }} còn {{ $value }} event chưa xử lý" }
+      - alert: OutboxStuck
+        expr: outbox_pending_events > 20
+        for: 2m
+        labels: { severity: warning }
+        annotations: { summary: "{{ $labels.application }}: {{ $value }} event chưa gửi được, kiểm Kafka" }
+      - alert: DiskAlmostFull         # đầy 95% thì Elasticsearch chuyển sang chỉ đọc, log ngừng vào mà không báo lỗi ở đâu
+        expr: 1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} > 0.85
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Ổ đĩa máy chủ đã dùng {{ $value | humanizePercentage }}" }
