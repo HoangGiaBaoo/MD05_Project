@@ -203,5 +203,6 @@ Bảo mật máy chủ: user `deploy`, chỉ SSH key, chặn root, UFW mở 22 v
 2. Kibana: `service.name` + `log.level: ERROR` quanh thời điểm đó → lấy một `correlationId` → xem cả chuỗi.
 3. `docker compose ps`, `docker compose logs --tail=200 <service>`.
 4. Khôi phục: `docker compose restart <service>`, hoặc workflow `rollback` với SHA trước.
-5. Kiểm lại: smoke test, cảnh báo về *resolved*, lag và outbox về 0; event trong `<service>.dlt` thì sửa nguyên nhân rồi gửi lại.
+5. Kiểm lại: smoke test, cảnh báo về *resolved*, lag và outbox về 0; event trong `<service>.dlt` thì sửa nguyên nhân rồi gửi lại bằng
+   `~/hospital/incoming/resend-dead-letters.sh <service>`. Ví dụ: kết quả khám ghi mã dịch vụ chưa có giá thì chưa có hóa đơn; thêm giá rồi gửi lại.
 6. Ghi lại vào `docs/su-co/<ngày>-<tên>.md`: dòng thời gian, nguyên nhân, cách phát hiện, cách phòng.
