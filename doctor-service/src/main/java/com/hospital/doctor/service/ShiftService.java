@@ -65,7 +65,9 @@ public class ShiftService {
 
     @Transactional
     public ShiftResponse open(UUID doctorId, CreateShiftRequest r) {
-        find(doctorId);
+        // Thêm ca cho cùng một bác sĩ thì xếp hàng ở đây. Chỉ dựa vào ràng buộc chống chồng giờ thì dữ liệu vẫn đúng, nhưng hai câu insert
+        // cùng lúc có thể chờ lẫn nhau: PostgreSQL hủy một câu vì deadlock và người bấm nhận lỗi hệ thống.
+        doctors.findByIdForUpdate(doctorId).orElseThrow(ShiftService::doctorNotFound);
         if (Duration.between(r.startTime(), r.endTime()).compareTo(Duration.ofMinutes(r.slotMinutes())) < 0) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Giờ kết thúc phải sau giờ bắt đầu ít nhất một lượt khám");
         }

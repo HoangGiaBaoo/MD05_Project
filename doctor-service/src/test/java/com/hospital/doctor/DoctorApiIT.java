@@ -5,6 +5,7 @@ import com.hospital.common.security.JwtIssuer;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -112,7 +113,8 @@ class DoctorApiIT {
         assertThat(get("/internal/doctors/" + UUID.randomUUID() + "/slots?date=" + DAY, service).status()).isEqualTo(404);
     }
 
-    @Test
+    /** Lặp 5 lượt: ràng buộc chống chồng giờ của PostgreSQL có thể tự khóa chéo (deadlock), nhưng không phải lượt nào cũng gặp. */
+    @RepeatedTest(5)
     void haiNguoiCungThemCaChongGioThiChiMotNguoiDuoc() throws Exception {
         String id = newDoctor("Bác sĩ Chồng Ca");
         var gate = new CountDownLatch(1);
