@@ -169,7 +169,7 @@ ngày nên payload **chỉ có ID**, giờ hẹn, mã dịch vụ, số tiền.
 | | `GET /invoices?status=` · `GET /invoices/{id}` | PATIENT (của mình), RECEPTIONIST, ADMIN |
 | | `POST /invoices/{id}/pay` *(Idempotency-Key)* | PATIENT (của mình), RECEPTIONIST |
 | | `POST /invoices/{id}/void` | ADMIN |
-| notification | `GET /notifications` · `POST /notifications/{id}/read` | của mình |
+| notification | `GET /notifications?unread=` · `POST /notifications/{id}/read` | của mình |
 
 Thành công: `{ "code": "SUCCESS", "data": …, "correlationId": … }`. Danh sách luôn phân trang (`page`, `size` ≤ 100), trừ
 chuyên khoa, bảng giá, ca làm việc và khung giờ: vốn ngắn hoặc đã giới hạn theo khoảng ngày.
