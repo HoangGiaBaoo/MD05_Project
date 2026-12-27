@@ -34,7 +34,7 @@ Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh)
 | Job | Chạy | Ghi chú |
 |---|---|---|
 | `quality` | `./gradlew checkstyleMain test jacocoTestReport` | Luôn upload báo cáo test + JaCoCo làm artifact (`if: always()`) |
-| `integration-test` | `./gradlew integrationTest` | Runner Ubuntu có sẵn Docker cho Testcontainers; upload báo cáo |
+| `integration-test` | ma trận theo module: `./gradlew :<module>:integrationTest` | Mỗi module một runner, có sẵn Docker cho Testcontainers; upload báo cáo. Job `quality` kiểm module nào cũng có trong ma trận |
 | `images` | ma trận theo service đã có: build (`load: true`) → Trivy → push | `needs` hai job trên. Chỉ push khi là `main`; SHA đã có image thì không ghi đè |
 | `ci-ok` | Đỏ nếu một trong ba job trên không thành công | Check duy nhất branch protection yêu cầu: mỗi service trong ma trận là một check riêng, thêm service mà quên khai báo là hở |
 | `deploy` | §5 | Chỉ `main`; nhóm `deploy-production`, không hủy lượt đang chạy, `queue: max` để không mất lượt đang chờ |
