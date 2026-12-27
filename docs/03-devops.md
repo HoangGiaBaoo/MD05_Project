@@ -143,54 +143,7 @@ Mỗi service chỉ chạy một container nên deploy không phải zero-downti
 | Lần lượt từng service (đang dùng) | 33–41 giây: 12 giây chung khi thay gateway, 20–27 giây khi thay chính service đó |
 
 Cả lượt triển khai mất 5 phút. Không service nào chết quá 1 phút nên cảnh báo `ServiceDown` không kêu oan. `start-period` của healthcheck vẫn để 180
-giây: lần dựng đầu tiên hoặc khi cả máy khởi động lại thì mọi service vẫn lên cùng lúc.
-
-### `observability.sh` làm gì
-
-Chạy sau `deploy.sh`, cập nhật stack giám sát. Hỏng ở đây thì job đỏ nhưng ứng dụng vẫn đang chạy bản mới, không lùi.
-
-1. Thiếu image mà đĩa còn dưới 10 GB ⇒ dừng. Kéo tới lúc đầy đĩa thì PostgreSQL và Kafka của ứng dụng cũng hết chỗ ghi.
-2. Bật Elasticsearch, nạp mẫu chỉ mục **trước khi** Fluent Bit gửi dòng log đầu tiên. Sau đó bật phần còn lại.
-3. Gửi `SIGHUP` cho Prometheus, Alertmanager, Fluent Bit để nạp cấu hình mới mà không khởi động lại; Grafana tự đọc lại dashboard. Nạp data view vào Kibana.
-4. `smoke-observability.sh`: đủ 10 nguồn số liệu, có quy tắc cảnh báo, có dashboard, và **một request thật truy vết được trong Elasticsearch** qua web →
-   gateway → appointment → doctor. Container healthy mà không có dữ liệu thì cũng như không.
-
-### Rollback và database
-
-Rollback **chỉ lùi image, không lùi database**. Vì vậy mọi migration phải chạy được với cả bản code trước đó:
-
-| Muốn | Làm |
-|---|---|
-| Thêm cột | Cho phép NULL hoặc có `DEFAULT` |
-| Đổi tên / xóa cột | Hai lần phát hành: bản N thêm cột mới và ghi cả hai; bản N+1 mới bỏ cột cũ |
-| Sửa migration đã merge | Không bao giờ. Thêm `V<n+1>__…` |
-
-Event cũng vậy: chỉ thêm trường, bên nhận bỏ qua trường lạ.
-
-Lùi bằng tay: Actions › **Rollback** › Run workflow › dán SHA. SHA phải nằm trên `main`, có image (commit chỉ đổi tài liệu không build nên không có)
-và đã có `deploy/smoke-test.sh`, tức là từ GĐ 3 trở đi. **Lùi xong phải revert commit hỏng trên `main` trước lần merge kế tiếp**: lần merge đó chứa cả
-commit hỏng nên sẽ đưa nó trở lại.
-
-### Đã diễn tập trên server, 26/12/2026
-
-| Tình huống | Kết quả |
-|---|---|
-| Triển khai lần đầu | 128 giây, phần lớn là tải image |
-| Tag không phải SHA · SHA không có image · compose sai cú pháp | Từ chối, container đang chạy không bị đụng tới |
-| Hai lần deploy chồng nhau | Lần sau bị từ chối |
-| Container `unhealthy` | Tự lùi, 65 giây từ lúc bắt đầu tới lúc bản cũ chạy lại |
-| Mọi container healthy nhưng smoke test hỏng | Tự lùi, smoke test cũng về bản cũ |
-| Container `unhealthy`, SSH bị cắt sau 8 giây và không ghi được `releases.log` | Script tự chạy nốt và lùi về bản cũ |
-
-Mỗi service chỉ chạy một container nên deploy không phải zero-downtime. Thời gian không đăng nhập được, hỏi server 2 giây một lần, 27/12/2026:
-
-| Số service | Mỗi service khởi động | Gián đoạn |
-|---|---|---|
-| 6 (thêm billing) | 113–121 giây | 132 giây |
-| 7 (thêm notification) | 130–139 giây | 154 giây |
-
-Càng nhiều service cùng khởi động trên 2 vCPU thì mỗi cái càng chậm. Vì vậy `start-period` của healthcheck là 180 giây. Muốn ngắn lại thì thay lần
-lượt từng service thay vì cả loạt.
+giây: khi cả máy khởi động lại thì mọi service vẫn lên cùng lúc.
 
 ## 6. Docker Compose
 
