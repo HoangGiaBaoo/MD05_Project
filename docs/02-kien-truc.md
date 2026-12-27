@@ -5,27 +5,54 @@ Tham khảo cách chia module, `common-lib`, outbox và `/internal/**` từ proj
 
 ## 1. Sơ đồ
 
+```mermaid
+flowchart TB
+    user([Trình duyệt / Postman]) -->|":80"| web["web (Nginx)<br/>file tĩnh của React"]
+    web -->|"/api/**"| gw["api-gateway<br/>định tuyến, kiểm JWT,<br/>gắn X-Correlation-Id"]
+    gw --> identity[identity-service] --> identity_db[(identity_db)]
+    gw --> patient[patient-service] --> patient_db[(patient_db)]
+    gw --> doctor[doctor-service] --> doctor_db[(doctor_db)]
+    gw --> appointment[appointment-service] --> appointment_db[(appointment_db)]
+    gw --> examination[examination-service] --> examination_db[(examination_db)]
+    gw --> billing[billing-service] --> billing_db[(billing_db)]
+    gw --> notification[notification-service] --> notification_db[(notification_db)]
 ```
-                       Trình duyệt / Postman
-                                │ :80
-                        ┌───────▼────────┐
-                        │   web (Nginx)  │  file tĩnh của React; chuyển /api/** vào gateway
-                        └───────┬────────┘
-                        ┌───────▼────────┐
-                        │  api-gateway   │  định tuyến, kiểm JWT, gắn X-Correlation-Id
-                        └───────┬────────┘
-   ┌───────────┬───────────┬────┴──────┬────────────┬───────────┬────────────┐
-┌──▼─────┐ ┌───▼────┐ ┌────▼───┐ ┌─────▼──────┐ ┌───▼──────┐ ┌──▼─────┐ ┌────▼───────┐
-│identity│ │patient │ │ doctor │◄┤appointment │◄┤examina-  │ │billing │ │notification│   ◄── : REST /internal
-└──┬─────┘ └───┬────┘ └────┬───┘ └─────┬──────┘ │tion      │ └──┬─────┘ └────┬───────┘
-   │           │           │           │        └───┬──────┘    │            │
-   ▼           ▼           ▼           ▼            ▼           ▼            ▼
- identity_db patient_db doctor_db appointment_db examination_db billing_db notification_db     (một PostgreSQL, 7 database, 7 user)
 
-        mọi service ◄──────── Kafka: user / doctor / appointment / examination / invoice .events ────────► mọi service
+Bảy database nằm trong một PostgreSQL, mỗi cái một user: service nào chỉ vào được database của mình.
 
- Prometheus ─scrape─► /actuator/prometheus của từng service, kafka-exporter, node-exporter ──► Grafana, Alertmanager
- stdout JSON của mọi container ──► Fluent Bit ──► Elasticsearch ──► Kibana
+Service gọi nhau bằng REST khi cần câu trả lời ngay (§4):
+
+```mermaid
+flowchart LR
+    examination[examination-service] -->|"lịch đã xác nhận chưa? giữ lại"| appointment[appointment-service]
+    billing[billing-service] -->|"họ tên, giờ khám"| appointment
+    appointment -->|"khung giờ của ca"| doctor[doctor-service]
+    appointment -->|"có hồ sơ chưa, họ tên"| patient[patient-service]
+    patient -->|"họ tên lúc đăng ký"| identity[identity-service]
+```
+
+và báo tin cho nhau bằng event qua Kafka khi không cần chờ (§5):
+
+```mermaid
+flowchart LR
+    identity[identity-service] -.->|user.patient-registered| patient[patient-service]
+    doctor[doctor-service] -.->|doctor.shift-cancelled| appointment[appointment-service]
+    examination[examination-service] -.->|examination.completed| appointment
+    examination -.->|examination.completed| billing[billing-service]
+    examination -.->|examination.completed| notification[notification-service]
+    appointment -.->|"appointment.*"| notification
+    billing -.->|"invoice.*"| notification
+```
+
+Giám sát và log:
+
+```mermaid
+flowchart LR
+    svc["gateway và 7 service"] -->|"/actuator/prometheus"| prom[Prometheus]
+    exp["node-exporter<br/>kafka-exporter"] --> prom
+    prom --> grafana[Grafana]
+    prom --> am[Alertmanager] --> discord([Discord])
+    all["stdout JSON của mọi container"] --> fb[Fluent Bit] --> es[(Elasticsearch)] --> kibana[Kibana]
 ```
 
 ## 2. Module Gradle và service
