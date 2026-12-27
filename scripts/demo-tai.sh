@@ -52,4 +52,5 @@ for i in 0 1 2 3 4; do
   done
 done
 echo
-echo "Kibana › Discover › Open › \"Truy vết một request\", gõ:   correlationId : \"$trace\""
+echo "Truy vết lượt cuối trên Kibana (cần đang mở SSH tunnel):"
+printf "http://localhost:5601/app/discover#/view/hospital-trace?_g=(time:(from:now-24h,to:now))&_a=(query:(language:kuery,query:'correlationId:%%22%s%%22'))\n" "$trace"

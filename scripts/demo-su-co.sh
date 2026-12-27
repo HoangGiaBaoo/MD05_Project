@@ -57,4 +57,5 @@ say "Hóa đơn tự xuất hiện: $(invoice) (150.000 tiền khám + 2 × 80.0
 wait_for 60 no_alert && wait_for 60 more_sent "$before" || fail "không có tin đã khôi phục"
 say "Discord đã nhận tin khôi phục"
 echo
-echo "Kibana › Truy vết một request:   correlationId : \"$TRACE\""
+echo "Xem cả chuỗi trên Kibana (cần đang mở SSH tunnel):"
+printf "http://localhost:5601/app/discover#/view/hospital-trace?_g=(time:(from:now-24h,to:now))&_a=(query:(language:kuery,query:'correlationId:%%22%s%%22'))\n" "$TRACE"

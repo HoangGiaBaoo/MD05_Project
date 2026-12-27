@@ -38,7 +38,7 @@
   "panels": [
     {
       "type": "stat",
-      "title": "Service đang chạy",
+      "title": "Service sống",
       "description": "Đủ là 8, tính cả gateway",
       "targets": [
         {
@@ -102,7 +102,7 @@
     },
     {
       "type": "stat",
-      "title": "Cảnh báo đang bật",
+      "title": "Cảnh báo",
       "description": "Xem chi tiết ở Alertmanager, cổng 9093",
       "targets": [
         {
@@ -296,7 +296,7 @@
     },
     {
       "type": "stat",
-      "title": "p95 thời gian trả lời",
+      "title": "p95",
       "description": "95% request xong trong thời gian này, đo tại gateway",
       "targets": [
         {
@@ -364,7 +364,7 @@
     },
     {
       "type": "stat",
-      "title": "Lịch đặt trong 24 giờ",
+      "title": "Lịch đặt 24h",
       "description": "Ước lượng từ appointments_booked_total",
       "targets": [
         {
