@@ -21,7 +21,8 @@ Kafka chết giữa chừng: đăng ký vẫn được, event tự tới khi s�
 ## GĐ 4 đã kiểm gì
 
 - `ConcurrentBookingIT`: 20 người tranh một khung giờ, đúng 1 người được. Bỏ `unique` hoặc `where` của index thì test đỏ.
-- Năm service chạy cùng lúc: đi hết bước 1–4 bằng Chrome, gồm hủy ca làm việc kéo theo hủy lịch hẹn qua Kafka.
+- Trên server, qua API công khai: đăng ký, tìm bác sĩ, hai người đặt cùng lúc (một người được), đổi giờ, hủy. Chưa thử bước lễ tân xác nhận.
+- Năm service chạy cùng lúc trên máy: đi hết bước 1–4 bằng Chrome, gồm hủy ca làm việc kéo theo hủy lịch hẹn qua Kafka.
 - Postman: 143 request, gồm ma trận 401/403/404 của mọi endpoint. Log không có họ tên, SĐT, email.
 
 ## Việc tiếp theo
