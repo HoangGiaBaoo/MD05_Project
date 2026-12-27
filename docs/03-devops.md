@@ -175,6 +175,9 @@ Alertmanager gửi về Discord webhook (URL là bí mật, nằm trong `.env`).
 ## 8. Logging
 
 - Service ghi **JSON ra stdout** bằng structured logging có sẵn của Spring Boot (`logging.structured.format.console: ecs`), không ghi file.
+  Stack trace cắt ở 8 KB, nguyên nhân gốc đứng đầu: Docker cắt đôi dòng dài hơn 16 KB, nửa dòng thì không còn là JSON.
+- Gateway và mỗi service ghi một dòng `access` cho mỗi request (đường dẫn, mã trả về, thời gian; không có query string). Service chỉ đọc dữ liệu
+  không có dòng log nghiệp vụ nào, thiếu dòng này thì chuỗi truy vết đứt ở đó. `/actuator` không ghi: Docker và Prometheus hỏi liên tục.
 - Fluent Bit đọc file log của Docker, tách JSON, đẩy vào Elasticsearch chỉ mục `hospital-logs-YYYY.MM.DD`; dòng không phải JSON vẫn giữ nguyên văn.
 - Trường chuẩn: `@timestamp` · `service.name` · `log.level` · `correlationId` · `message`.
 - Correlation ID: gateway sinh → header `X-Correlation-Id` → MDC → Feign header → header message Kafka → MDC bên nhận. Trả lại cho client trong header và thân lỗi.

@@ -36,7 +36,9 @@ management:
   metrics:
     tags.application: ${spring.application.name}
     distribution.percentiles-histogram.http.server.requests: true   # để Grafana tính p95
-logging.structured.format.console: ecs     # JSON có sẵn của Boot, kèm mọi giá trị trong MDC
+logging.structured:
+  format.console: ecs                      # JSON có sẵn của Boot, kèm mọi giá trị trong MDC
+  json.stacktrace: { root: first, max-length: 8192 }   # Docker cắt đôi dòng dài hơn 16 KB, nửa dòng thì không còn là JSON
 app:
   zone: Asia/Ho_Chi_Minh
   security.jwt-secret: ${JWT_SECRET}

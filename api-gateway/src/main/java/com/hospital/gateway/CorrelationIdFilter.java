@@ -43,6 +43,8 @@ class CorrelationIdFilter implements WebFilter {
 
     /** WebFlux đổi luồng liên tục nên MDC chỉ đặt đúng quanh dòng log, không đặt cho cả request. */
     private static void logAccess(ServerWebExchange exchange, String id, long start) {
+        // Docker và Prometheus hỏi /actuator liên tục, ghi lại thì log của người dùng chìm mất.
+        if (exchange.getRequest().getPath().value().startsWith("/actuator")) return;
         MDC.put(ATTRIBUTE, id);
         try {
             var status = exchange.getResponse().getStatusCode();
