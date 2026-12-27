@@ -4,7 +4,7 @@ import com.hospital.common.api.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.cloud.client.circuitbreaker.NoFallbackAvailableException;
-import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -66,9 +66,9 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(405).body(ApiResponse.error(ErrorCode.VALIDATION_ERROR.name(), "Thao tác không được hỗ trợ", null));
     }
 
-    /** Hai người cùng sửa một bản ghi: người sau phải tải lại, không ghi đè. */
+    /** Hai người cùng sửa một bản ghi: người sau phải tải lại, không ghi đè. Gồm cả câu bị PostgreSQL hủy vì chờ khóa lẫn nhau. */
     @ExceptionHandler
-    ResponseEntity<ApiResponse<Void>> stale(OptimisticLockingFailureException e) {
+    ResponseEntity<ApiResponse<Void>> stale(ConcurrencyFailureException e) {
         return body(ErrorCode.INVALID_STATE, "Dữ liệu vừa được người khác thay đổi, vui lòng tải lại", null);
     }
 
