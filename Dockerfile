@@ -1,12 +1,17 @@
 # Một Dockerfile cho mọi module:  docker build --build-arg SERVICE=appointment-service -t hospital-appointment-service .
+# Thư viện đã tải sẵn, chỉ đọc. Trên máy dev thì trống; CI thay bằng cache của runner (build-contexts trong ci-cd.yml).
+FROM scratch AS gradle-deps
+
 FROM eclipse-temurin:21-jdk AS build
 ARG SERVICE
 WORKDIR /src
 # Chép cả repo (đã lọc bằng .dockerignore): Gradle 9 báo lỗi nếu settings.gradle nhắc tới module không có thư mục.
 COPY . .
 # Test đã chạy ở job CI riêng.
-# Cache dependency giữa các lần build trên cùng máy. GitHub Actions không giữ được cache này nên mỗi lần tải lại, khoảng 40 giây.
-RUN --mount=type=cache,target=/root/.gradle,sharing=locked chmod +x gradlew && ./gradlew --no-daemon ":${SERVICE}:bootJar" \
+# Mount thứ nhất giữ thư viện giữa các lần build trên cùng máy. GitHub Actions không giữ được nên cần mount thứ hai:
+# thiếu nó thì mỗi service tải lại hàng trăm file, đủ để Maven Central chặn vì quá nhiều request (429).
+RUN --mount=type=cache,target=/root/.gradle,sharing=locked --mount=type=bind,from=gradle-deps,target=/gradle-deps \
+    chmod +x gradlew && GRADLE_RO_DEP_CACHE=/gradle-deps ./gradlew --no-daemon ":${SERVICE}:bootJar" \
     && cp ${SERVICE}/build/libs/*.jar /app.jar
 
 FROM eclipse-temurin:21-jre-alpine AS runtime
