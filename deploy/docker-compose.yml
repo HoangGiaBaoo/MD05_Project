@@ -4,7 +4,10 @@ name: hospital
 
 x-logging: &logging
   driver: json-file            # Fluent Bit đọc các file này
-  options: { max-size: 10m, max-file: "3" }
+  options:
+    max-size: 10m
+    max-file: "3"
+    labels: com.docker.compose.project,com.docker.compose.service   # ghi kèm tên service: log của PostgreSQL, Kafka, nginx không tự có
 
 # Máy chỉ có 6 GB cho mọi thứ: SerialGC và tầng biên dịch C1 đủ cho tải demo mà ít tốn bộ nhớ hơn mặc định.
 x-java: &java-options -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -Xmx128m -XX:MaxMetaspaceSize=160m

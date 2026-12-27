@@ -4,7 +4,9 @@ import com.hospital.appointment.dto.BookAppointmentRequest;
 import com.hospital.common.error.BusinessException;
 import com.hospital.common.error.ErrorCode;
 import com.hospital.common.security.CurrentUser;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -20,15 +22,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Rủi ro số 1 của đề cương: đặt trùng lịch khám. */
 class ConcurrentBookingIT extends AppointmentIT {
     final UUID doctorId = UUID.randomUUID();
+    @Autowired MeterRegistry metrics;
 
     @Test
     void haiMuoiNguoiDatCungKhungGioChiMotNguoiDuoc() throws Exception {
+        double booked = metrics.counter("appointments.booked").count(), conflicts = metrics.counter("appointments.slot.conflict").count();
         var results = together(20, i -> book(new CurrentUser(UUID.randomUUID(), "PATIENT"), "khoa-rieng-" + i, doctorId));
 
         assertThat(results.stream().filter(UUID.class::isInstance)).hasSize(1);
         assertThat(results.stream().filter(ErrorCode.SLOT_ALREADY_BOOKED::equals)).hasSize(19);
         assertThat(count("select count(*) from appointments where doctor_id = ?", doctorId)).isEqualTo(1);
         assertThat(count("select count(*) from outbox_events where payload like ?", "%" + doctorId + "%")).isEqualTo(1);
+        // Hai số này lên Grafana: phải khớp với những gì đã xảy ra.
+        assertThat(metrics.counter("appointments.booked").count() - booked).isEqualTo(1);
+        assertThat(metrics.counter("appointments.slot.conflict").count() - conflicts).isEqualTo(19);
     }
 
     @Test

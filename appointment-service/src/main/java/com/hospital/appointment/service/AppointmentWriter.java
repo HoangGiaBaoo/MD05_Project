@@ -179,11 +179,13 @@ public class AppointmentWriter {
         }
     }
 
-    private static RuntimeException translate(DataIntegrityViolationException e) {
+    private RuntimeException translate(DataIntegrityViolationException e) {
         String name = e.getCause() instanceof ConstraintViolationException c ? String.valueOf(c.getConstraintName()) : "";
         return switch (name) {
-            case "ux_appointments_doctor_slot" -> new BusinessException(ErrorCode.SLOT_ALREADY_BOOKED,
-                    "Khung giờ này vừa có người đặt, vui lòng chọn khung giờ khác");
+            case "ux_appointments_doctor_slot" -> {
+                metrics.counter("appointments.slot.conflict").increment();   // số lần database chặn được đặt trùng (BR-01)
+                yield new BusinessException(ErrorCode.SLOT_ALREADY_BOOKED, "Khung giờ này vừa có người đặt, vui lòng chọn khung giờ khác");
+            }
             case "ux_appointments_patient_time" -> new BusinessException(ErrorCode.PATIENT_TIME_CONFLICT,
                     "Bệnh nhân đã có lịch khám khác vào giờ này");
             default -> e;
