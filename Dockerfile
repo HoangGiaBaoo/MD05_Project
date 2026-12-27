@@ -19,11 +19,13 @@ RUN java -Djarmode=tools -jar /app.jar extract --layers --destination /layers &&
 
 FROM eclipse-temurin:21-jre-alpine AS runtime
 LABEL org.opencontainers.image.source="https://github.com/HoangGiaBaoo/MD05_Project"
+# Thư viện nằm ngay trên image nền, trước mọi lệnh RUN: Docker bung mỗi tầng chồng lên tầng dưới, tầng dưới khác nhau là phải bung lại
+# cả 100 MB cho từng image. Cũng vì vậy mà WORKDIR (tạo thư mục với ngày hiện tại) đứng sau.
+COPY --from=build /layers/dependencies/ /app/
 # Image nền ra chậm hơn bản vá của Alpine. CI luôn build lại tầng này, không lấy từ cache (no-cache-filters).
 RUN apk upgrade --no-cache
 RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
 WORKDIR /app
-COPY --from=build /layers/dependencies/ ./
 COPY --from=build /layers/spring-boot-loader/ ./
 COPY --from=build /layers/snapshot-dependencies/ ./
 COPY --from=build /layers/application/ ./
