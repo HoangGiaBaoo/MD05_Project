@@ -4,7 +4,7 @@ Kế thừa cách làm đã chạy thật ở CDTH-QLTT (GitHub Actions → GHCR
 lùi phiên bản khi hai lần deploy chồng nhau) và thiết kế lại cho nhiều service: ma trận image, quét Trivy, smoke test,
 **rollback tự động**, tách stack giám sát.
 
-> Mọi mục dưới đây đều có thật trong repo. Riêng stack giám sát (§7, §8) mới chạy trên máy diễn tập, chưa bật trên server.
+> Mọi mục dưới đây đều đang chạy trên server. Minh chứng: [minh-chung/](minh-chung/README.md).
 
 ## 1. Tổng quan
 
@@ -220,20 +220,25 @@ ssh -L 3000:localhost:3000 -L 5601:localhost:5601 -L 9090:localhost:9090 -L 9093
 
 VPS Ubuntu 24.04, **2 vCPU / 6 GB RAM / 40 GB đĩa**, 2 GB swap — chính là máy từng chạy CDTH-QLTT.
 
-| Nhóm | RAM | Nguồn số liệu |
-|---|---|---|
-| 7 service × ~300 MB | ~2,1 GB | đo trên VPS vài phút sau khi khởi động, 27/12/2026; sau 17.000 request thì ~310 MB |
-| Kafka 374 · gateway 153 · web 4 · PostgreSQL 134 MB | ~0,7 GB | đo cùng lúc, đủ 7 database |
-| Hệ điều hành + Docker | ~0,65 GB | đo trên VPS, 27/12/2026 |
-| Elasticsearch 920 · Kibana 860 MB | ~1,75 GB | đo trên runner của GitHub, 27/12/2026. Heap của Kibana dưới 700 MB thì không khởi động được |
-| Grafana 280 · Prometheus 75 · Alertmanager, Fluent Bit, 2 exporter 65 MB | ~0,4 GB | đo cùng lúc, 7 phút sau khi bật |
-| **Tổng** | **~5,6 GB** trên 5,8 GB | sát, có thêm 2 GB swap |
+Đo trên server khi chạy đủ 19 container, 27/12/2026:
 
+| Nhóm | RAM |
+|---|---|
+| 7 service × ~310 MB | ~2,1 GB |
+| Kafka 367 · gateway 163 · PostgreSQL 126 · web 4 MB | ~0,65 GB |
+| Kibana 820 · Elasticsearch 730 MB | ~1,5 GB |
+| Grafana 210 · Prometheus 77 · Alertmanager 38 · Fluent Bit và 2 exporter 38 MB | ~0,35 GB |
+| Hệ điều hành + Docker | ~0,65 GB |
+| **Còn dùng được** | **~0,7 GB** trên 5,8 GB, swap đang giữ thêm ~0,35 GB của phần giám sát |
+
+- **Ứng dụng không được dùng swap** (`memswap_limit` bằng `mem_limit`), phần giám sát thì được: máy thiếu chỗ thì phần phụ phải nhường. Lý do:
+  [sự cố 27/12/2026](su-co/2026-12-27-dat-lich-cham.md).
+- Heap của Kibana dưới 700 MB thì không khởi động được. Cần thêm RAM thì tắt Kibana khi không dùng (`docker stop hospital-observability-kibana-1`): log vẫn được gom,
+  bật lại là tra được.
 - **QLTT và torano phải dừng** vì cùng giữ cổng 80. Đã dừng cả hai, cùng `nginx-8080`, `nginx-8081`, ngày 26/12/2026; dữ liệu còn nguyên trong volume.
   Bật lại: `cd ~/qltt` hoặc `cd ~/torano` rồi `docker compose start`. Push lên `main` của một trong hai repo đó sẽ tự bật nó lại và chiếm cổng 80.
-- Trước GĐ 6 máy còn trống 2,5 GB RAM (27/12/2026), phần giám sát và log cần khoảng 2,2 GB. Chật thì tắt Kibana khi không dùng (`docker compose stop kibana`): log vẫn được gom, bật lại là tra được.
-- **Mở rộng đĩa trước**: ổ 40 GB nhưng phân vùng mới 20 GB, còn trống 4,5 GB (26/12/2026), không đủ cho image của Elasticsearch, Kibana và các bản để rollback.
-  `sda2` là phân vùng cuối nên mở được khi máy đang chạy: `sudo growpart /dev/sda 2` rồi `sudo resize2fs /dev/sda2`. Chụp snapshot trước.
+- Đĩa: phân vùng đã mở rộng từ 20 lên 39 GB ngày 27/12/2026 (`sudo growpart /dev/sda 2`, `sudo resize2fs /dev/sda2`, không phải tắt máy). Còn trống 16 GB sau khi
+  bật giám sát. Gói VPS không có snapshot, nên trước việc đụng tới ổ đĩa thì sao lưu bằng `pg_dumpall` về máy mình.
 
 Máy dev: Docker Desktop giới hạn 4 GB, đủ cho PostgreSQL, Kafka và Testcontainers. Không chạy cả EFK trên máy dev.
 
@@ -247,4 +252,4 @@ Bảo mật máy chủ: user `deploy`, chỉ SSH key, chặn root, UFW mở 22 v
 4. Khôi phục: `docker compose restart <service>`, hoặc workflow `rollback` với SHA trước.
 5. Kiểm lại: smoke test, cảnh báo về *resolved*, lag và outbox về 0; event trong `<service>.dlt` thì sửa nguyên nhân rồi gửi lại bằng
    `~/hospital/incoming/resend-dead-letters.sh <service>`. Ví dụ: kết quả khám ghi mã dịch vụ chưa có giá thì chưa có hóa đơn; thêm giá rồi gửi lại.
-6. Ghi lại vào `docs/su-co/<ngày>-<tên>.md`: dòng thời gian, nguyên nhân, cách phát hiện, cách phòng.
+6. Ghi lại vào `docs/su-co/<ngày>-<tên>.md`: dòng thời gian, nguyên nhân, cách phát hiện, cách phòng. Mẫu: [27/12/2026](su-co/2026-12-27-dat-lich-cham.md).
