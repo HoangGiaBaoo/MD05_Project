@@ -33,9 +33,9 @@ Giữ file này ngắn, dưới 4000 ký tự. Cập nhật: 27/12/2026.
 
 ## GĐ 6 đã kiểm gì
 
-- `rehearsal.yml` dựng cả hệ thống và stack giám sát trên máy sạch: giết `billing-service` thì 94 giây sau có cảnh báo, bật lại thì có tin khôi phục.
-- Một request tìm được log qua web, gateway, appointment, doctor bằng một mã. Trước đó `doctor-service` không ghi dòng nào có mã.
-- Diễn tập bắt được hai lỗi: Kibana cần heap 700 MB (thiết kế ghi 450); bộ đếm đặt lịch bỏ sót lượt đầu tiên sau mỗi lần triển khai.
+- `rehearsal.yml` dựng cả hệ thống và stack giám sát trên máy sạch: giết `billing-service` thì khoảng một phút rưỡi sau có cảnh báo (85 và 94 giây), bật lại thì có tin khôi phục.
+- Một mã tìm ra đủ log của một lượt đặt lịch: web, gateway, appointment, patient, doctor, notification.
+- Diễn tập bắt được hai lỗi: Kibana cần heap 700 MB (thiết kế ghi 450); bộ đếm đặt lịch bỏ sót các lượt đầu sau mỗi lần triển khai (sửa ở PR #22, chờ diễn tập lại để xác nhận).
 - Triển khai thay lần lượt từng service: mỗi chức năng gián đoạn 33–41 giây, trước là 154 giây.
 - Workflow Rollback chạy thật trên GitHub: lùi rồi tiến lại, mỗi chiều chưa tới 4 phút.
 

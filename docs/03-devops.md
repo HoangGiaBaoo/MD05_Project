@@ -4,7 +4,7 @@ Kế thừa cách làm đã chạy thật ở CDTH-QLTT (GitHub Actions → GHCR
 lùi phiên bản khi hai lần deploy chồng nhau) và thiết kế lại cho nhiều service: ma trận image, quét Trivy, smoke test,
 **rollback tự động**, tách stack giám sát.
 
-> Đã có thật: §3 CI, §4 image, §5 CD, §6 compose. Còn lại là thiết kế; viết xong mục nào thì sửa mục đó cho khớp.
+> Mọi mục dưới đây đều có thật trong repo. Riêng stack giám sát (§7, §8) mới chạy trên máy diễn tập, chưa bật trên server.
 
 ## 1. Tổng quan
 

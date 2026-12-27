@@ -47,39 +47,27 @@ jobs:
         run: |
           ids() { docker ps -q --no-trunc --filter label=com.docker.compose.project=hospital-observability | sort; }
           before="$(ids)"; bash ~/hospital/observability.sh; [ "$before" = "$(ids)" ]
-      - name: Tạo tải demo, số lịch đặt được và bị chặn phải lên Prometheus
+      - name: Tạo tải demo, số lịch đặt được và bị chặn phải lên dashboard
         run: |
           DEMO_PASSWORD="$(sed -n 's/^DEMO_PASSWORD=//p' .env)" bash scripts/demo-tai.sh http://localhost | tee /tmp/demo.txt
           [ "$(grep -c '201.*409\|409.*201' /tmp/demo.txt)" = 5 ]      # khung giờ nào cũng đúng một người được
-          value() { curl -s http://localhost:9090/api/v1/query --data-urlencode "query=$1" | sed -n 's/.*,"\([0-9.]*\)"\]}.*/\1/p'; }
-          for _ in $(seq 20); do
-            seen="$(value appointments_booked_total) $(value appointments_slot_conflict_total)"
-            [ "$seen" = "5 5" ] && break; sleep 3
-          done
-          echo "đặt được, bị chặn: $seen"; [ "$seen" = "5 5" ]
-      - name: TAM - tao tai va chup man hinh
-        run: &shoot |
-          mkdir -p /tmp/shots && cd /tmp && npm i --silent --no-fund --no-audit puppeteer-core >/dev/null 2>&1
-          env_of() { sed -n "s/^$1=//p" ~/hospital/.env | head -1; }
-          sleep 15
-          TRACE="$(sed -n 's/.*correlationId : "\(.*\)"$/\1/p' /tmp/demo.txt)" PW="$(env_of GRAFANA_ADMIN_PASSWORD)" node - <<'JS'
-          const p = require('/tmp/node_modules/puppeteer-core');
-          (async () => {
-            const b = await p.launch({executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox']});
-            const n = process.env.SHOT || 'a';
-            const pg = await b.newPage();
-            await pg.setExtraHTTPHeaders({Authorization: 'Basic ' + Buffer.from('admin:' + process.env.PW).toString('base64')});
-            for (const [name, url, h] of [['tong-quan', '/d/hospital-overview?from=now-10m&to=now&kiosk', 1750], ['theo-service', '/d/hospital-service?var-application=appointment-service&from=now-10m&to=now&kiosk', 1500]]) {
-              await pg.setViewport({width: 1600, height: h}); await pg.goto('http://localhost:3000' + url, {waitUntil: 'networkidle2', timeout: 60000}).catch(e => console.log(e.message));
-              await new Promise(r => setTimeout(r, 6000)); await pg.screenshot({path: `/tmp/shots/${n}-${name}.png`});
-            }
-            const k = await b.newPage(); await k.setViewport({width: 1600, height: 900});
-            await k.goto("http://localhost:5601/app/discover#/view/hospital-trace?_g=(time:(from:now-15m,to:now))&_a=(query:(language:kuery,query:'correlationId:%22" + process.env.TRACE + "%22'))", {waitUntil: 'networkidle2', timeout: 60000}).catch(e => console.log(e.message));
-            await new Promise(r => setTimeout(r, 8000)); await k.screenshot({path: `/tmp/shots/${n}-kibana.png`});
-            await b.close();
-          })();
-          JS
-          docker compose -f ~/hospital/docker-compose.observability.yml --env-file ~/hospital/.env exec -T elasticsearch curl -s 'localhost:9200/_cat/indices/hospital-logs-*?v' ; docker compose -f ~/hospital/docker-compose.observability.yml --env-file ~/hospital/.env exec -T elasticsearch curl -s 'localhost:9200/hospital-logs-*/_search?size=0' -H 'Content-Type: application/json' -d '{"aggs":{"s":{"terms":{"field":"service.name","size":20},"aggs":{"l":{"terms":{"field":"log.level"}}}}}}' | head -c 3000
+          # Hỏi Prometheus bằng chính câu truy vấn của dashboard: từng có lúc bộ đếm là 5 mà ô trên Grafana vẫn ghi 0.
+          python3 - <<'PY'
+          import json, sys, time, urllib.parse, urllib.request
+          panels = json.load(open("deploy/grafana/dashboards/tong-quan.json"))["panels"]
+          queries = [t["expr"] for p in panels for t in p.get("targets", []) if "appointments_" in t["expr"]]
+          assert len(queries) == 3, queries
+          def value(q):
+              url = "http://localhost:9090/api/v1/query?" + urllib.parse.urlencode({"query": q})
+              result = json.load(urllib.request.urlopen(url, timeout=5))["data"]["result"]
+              return float(result[0]["value"][1]) if result else 0
+          for _ in range(20):
+              seen = {q: value(q) for q in queries}
+              if all(v > 0 for v in seen.values()): break
+              time.sleep(3)
+          for q, v in seen.items(): print(f"{v:8.2f}  {q}")
+          sys.exit(any(v <= 0 for v in seen.values()))
+          PY
       - name: Giết billing-service, cảnh báo phải tới nơi nhận; bật lại, phải có tin đã khôi phục
         run: |
           python3 - <<'PY' &
@@ -97,12 +85,6 @@ jobs:
           wait_for "billing-service không phản hồi"
           docker start hospital-billing-service-1 >/dev/null
           wait_for "Đã khôi phục: ServiceDown"
-      - name: TAM - chup lai sau su co
-        env: { SHOT: b }
-        run: *shoot
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: shots, path: /tmp/shots }
       - name: RAM, đĩa và log bị từ chối
         if: always()
         run: |

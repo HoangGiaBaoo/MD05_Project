@@ -10,4 +10,4 @@ receivers:
       - webhook_url_file: /tmp/webhook
         send_resolved: true
         title: '{{ if eq .Status "firing" }}🔴 Đang có sự cố{{ else }}🟢 Đã khôi phục{{ end }}: {{ .CommonLabels.alertname }}'
-        message: '{{ range .Alerts }}- {{ .Annotations.summary }}{{ "\n" }}{{ end }}'
+        message: '{{ range .Alerts }}- {{ if eq .Status "resolved" }}Hết: {{ end }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
