@@ -76,6 +76,11 @@ public class Appointment {
         moveTo(AppointmentStatus.NO_SHOW);
     }
 
+    /** Bác sĩ đã ghi kết quả khám. Lịch bị hủy hay đổi giờ đúng lúc đó thì báo lỗi, không lặng lẽ sửa thành "đã khám". */
+    public void complete() {
+        moveTo(AppointmentStatus.COMPLETED);
+    }
+
     private void moveTo(AppointmentStatus to) {
         if (!status.canMoveTo(to)) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "Lịch hẹn không còn ở trạng thái cho phép thao tác này");

@@ -2,11 +2,14 @@ package com.hospital.appointment.service;
 
 import com.hospital.appointment.dto.AppointmentDetailResponse;
 import com.hospital.appointment.dto.AppointmentResponse;
+import com.hospital.appointment.dto.AppointmentSummary;
 import com.hospital.appointment.entity.Appointment;
 import com.hospital.appointment.entity.AppointmentStatus;
 import com.hospital.appointment.repository.AppointmentHistoryRepository;
 import com.hospital.appointment.repository.AppointmentRepository;
 import com.hospital.common.api.PageResponse;
+import com.hospital.common.error.BusinessException;
+import com.hospital.common.error.ErrorCode;
 import com.hospital.common.security.CurrentUser;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +38,13 @@ public class AppointmentQuery {
     public AppointmentDetailResponse get(CurrentUser caller, UUID id) {
         var a = AppointmentAccess.require(appointments.findById(id), caller);
         return AppointmentDetailResponse.of(a, history.findByAppointmentIdOrderByChangedAt(id));
+    }
+
+    /** Cho service khác hỏi, nên không kiểm sở hữu: bên gọi tự kiểm theo người dùng của mình. */
+    @Transactional(readOnly = true)
+    public AppointmentSummary summary(UUID id) {
+        return appointments.findById(id).map(AppointmentSummary::of)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy lịch hẹn"));
     }
 
     /** Lọc theo người gọi ngay trong câu truy vấn. Có from là đang xem lịch theo ngày nên xếp từ sớm đến muộn; không thì mới nhất trước. */

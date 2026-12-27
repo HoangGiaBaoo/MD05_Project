@@ -14,7 +14,8 @@ Docker Compose · GitHub Actions, Trivy, GHCR · Prometheus, Grafana · Elastics
 |---|---|
 | `web`, `api-gateway`, `identity-service`, `common-lib` | Chạy được: đăng ký, đăng nhập, quản lý tài khoản |
 | `patient-service`, `doctor-service`, `appointment-service` | Chạy được: hồ sơ, bác sĩ và ca làm việc, đặt lịch, xác nhận, đổi giờ, hủy |
-| examination, billing, notification | Đã thiết kế, chưa viết |
+| `examination-service` | Chạy được: bác sĩ ghi kết quả khám, bệnh nhân xem; ghi xong thì lịch hẹn chuyển sang "đã khám" |
+| `billing-service`, `notification-service` | Đã thiết kế, chưa viết |
 | CI/CD: kiểm thử, build image, quét Trivy, đẩy lên GHCR, triển khai, tự rollback | Chạy thật: `.github/workflows/ci-cd.yml`, `rollback.yml` |
 | Giám sát, log tập trung | Đã thiết kế, chưa bật |
 
@@ -28,7 +29,7 @@ Cần JDK 21, Node 22, Docker Desktop. Trên Windows chạy các lệnh dưới 
 bash scripts/tao-env.sh                   # tạo .env với mật khẩu ngẫu nhiên, chỉ làm một lần
 docker compose up -d                      # PostgreSQL (cổng 5433) và Kafka (9092)
 ./gradlew :identity-service:bootRun       # mỗi service một cửa sổ terminal, hoặc bấm Run trong IntelliJ
-./gradlew :patient-service:bootRun        # tương tự: doctor-service, appointment-service
+./gradlew :patient-service:bootRun        # tương tự: doctor-service, appointment-service, examination-service
 ./gradlew :api-gateway:bootRun
 cd web && npm install && npm run dev      # http://localhost:5173
 ```
@@ -62,7 +63,7 @@ npx newman run postman/hospital.postman_collection.json --env-var "demoPassword=
 ## Chạy cả hệ thống bằng container
 
 ```bash
-for s in identity-service patient-service doctor-service appointment-service api-gateway; do docker build --build-arg SERVICE=$s -t ghcr.io/hoanggiabaoo/hospital-$s:dev .; done
+for s in identity-service patient-service doctor-service appointment-service examination-service api-gateway; do docker build --build-arg SERVICE=$s -t ghcr.io/hoanggiabaoo/hospital-$s:dev .; done
 docker build -t ghcr.io/hoanggiabaoo/hospital-web:dev web
 IMAGE_TAG=dev WEB_PORT=8088 docker compose --env-file .env -f deploy/docker-compose.yml up -d --wait    # http://localhost:8088
 ```

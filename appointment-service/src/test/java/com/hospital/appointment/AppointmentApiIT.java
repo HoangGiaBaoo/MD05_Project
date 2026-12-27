@@ -178,6 +178,40 @@ class AppointmentApiIT extends AppointmentIT {
         assertThat(status(fresh, desk)).isEqualTo("PENDING");
     }
 
+    /** Lịch đã bị hủy thì event không sửa được nó, và lỗi đó không chặn event của các lịch khác. */
+    @Test
+    void khamXongThiLichChuyenSangDaKham() {
+        String desk = token("RECEPTIONIST", UUID.randomUUID());
+        String done = book(token("PATIENT", patientId), doctorId, at("01:00")).id();
+        String cancelled = book(token("PATIENT", UUID.randomUUID()), doctorId, at("01:30")).id();
+        post("/api/v1/appointments/" + done + "/confirm", desk, null);
+        post("/api/v1/appointments/" + cancelled + "/cancel", desk, Map.of("reason", "Khách gọi điện"));
+
+        UUID sameKey = UUID.randomUUID();
+        for (String id : new String[]{cancelled, done}) {
+            var payload = Map.of("examinationId", UUID.randomUUID(), "appointmentId", id);
+            tx.executeWithoutResult(s -> outbox.append("examination.completed", sameKey, payload));
+        }
+        Awaitility.await().atMost(Duration.ofSeconds(40)).until(() -> status(done, desk).equals("COMPLETED"));
+        assertThat(status(cancelled, desk)).isEqualTo("CANCELLED");
+        assertThat(get("/api/v1/appointments/available-slots?doctorId=" + doctorId + "&date=" + DAY, desk).raw())
+                .as("khám rồi vẫn giữ khung giờ").doesNotContain(at("01:00").toString()).contains(at("01:30").toString());
+    }
+
+    @Test
+    void serviceKhacHoiLichHenConNguoiDungThiKhong() {
+        String mine = token("PATIENT", patientId);
+        String path = "/internal/appointments/" + book(mine, doctorId, at("01:00")).id();
+        var summary = get(path, token("SERVICE", UUID.randomUUID()));
+        assertThat(summary.body().propertyNames()).containsExactlyInAnyOrder(
+                "id", "patientId", "patientName", "doctorId", "doctorName", "startAt", "status");
+        assertThat(summary.text("/status")).isEqualTo("PENDING");
+        assertThat(get("/internal/appointments/" + ANY, token("SERVICE", UUID.randomUUID())).status()).isEqualTo(404);
+        for (String role : new String[]{"PATIENT", "DOCTOR", "RECEPTIONIST", "ADMIN"}) {
+            assertThat(get(path, token(role, patientId)).status()).as(role).isEqualTo(403);
+        }
+    }
+
     @Test
     void moiNguoiChiThayLichCuaMinh() {
         String mine = token("PATIENT", patientId);

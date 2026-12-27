@@ -130,6 +130,14 @@ public class AppointmentWriter {
         log.info("Appointments cancelled with shift doctorId={} count={}", doctorId, affected.size());
     }
 
+    /** Event examination.completed đã tới. Không phát event tiếp: notification-service nghe thẳng event đó. */
+    @Transactional
+    public void complete(UUID id) {
+        var a = appointments.findByIdForUpdate(id).orElseThrow(() -> new IllegalStateException("Unknown appointment " + id));
+        a.complete();
+        remember(a, null);
+    }
+
     private Appointment lock(CurrentUser caller, UUID id) {
         return AppointmentAccess.require(appointments.findByIdForUpdate(id), caller);
     }

@@ -70,6 +70,17 @@ class AppointmentStatusTest {
         assertThat(a.getStatus()).isEqualTo(NO_SHOW);
     }
 
+    @Test
+    void chiLichDaXacNhanMoiThanhDaKham() {
+        var a = booked();
+        assertInvalid(a::complete);
+        a.confirm(BEFORE);
+        a.complete();
+        assertThat(a.getStatus()).isEqualTo(COMPLETED);
+        assertInvalid(a::complete);
+        assertInvalid(() -> a.cancel("đổi ý"));
+    }
+
     private static Appointment booked() {
         return Appointment.book(UUID.randomUUID(), "Bệnh nhân", UUID.randomUUID(), "Bác sĩ", START, START.plusSeconds(1800), BEFORE);
     }
