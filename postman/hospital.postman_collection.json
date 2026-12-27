@@ -2,7 +2,7 @@
   "info": {
     "name": "Hospital Management",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Luồng chính (đề cương mục 4, bước 1–4) và ma trận phân quyền. Chạy cả collection theo thứ tự: các thư mục dưới dùng token và lịch hẹn do thư mục trên tạo ra.\n\nMỗi lượt chạy để lại: tài khoản postman-<thời gian>@example.com, một tài khoản nhân viên đã khóa, một hồ sơ \"Khách Postman\", hai lịch hẹn và một ca làm việc đã hủy."
+    "description": "Luồng chính (đề cương mục 4, bước 1–6) và ma trận phân quyền. Chạy cả collection theo thứ tự: các thư mục dưới dùng token và lịch hẹn do thư mục trên tạo ra.\n\nMỗi lượt chạy để lại: tài khoản postman-<thời gian>@example.com, một tài khoản nhân viên đã khóa, một hồ sơ \"Khách Postman\", một lịch đã khám kèm kết quả, hóa đơn, thông báo; một lịch hẹn và một ca làm việc đã hủy."
   },
   "item": [
     {
@@ -1130,6 +1130,715 @@
               ]
             }
           }
+        },
+        {
+          "name": "Bước 5: chưa xác nhận thì chưa ghi được kết quả (BR-07)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 INVALID_STATE', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('INVALID_STATE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{doctor1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"appointmentId\": \"{{appointmentId}}\",\n  \"symptoms\": \"Dữ liệu giả lập\",\n  \"diagnosis\": \"Dữ liệu giả lập\",\n  \"conclusion\": \"Dữ liệu giả lập\",\n  \"items\": [\n    {\n      \"code\": \"BLOOD_TEST\",\n      \"quantity\": 2\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/examinations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "examinations"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bước 5: lễ tân xác nhận giờ mới",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{receptionistToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/appointments/{{appointmentId}}/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "appointments",
+                "{{appointmentId}}",
+                "confirm"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bước 5: bác sĩ khác ghi kết quả (BR-07)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 RESOURCE_NOT_FOUND', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql('RESOURCE_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{doctor2Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"appointmentId\": \"{{appointmentId}}\",\n  \"symptoms\": \"Dữ liệu giả lập\",\n  \"diagnosis\": \"Dữ liệu giả lập\",\n  \"conclusion\": \"Dữ liệu giả lập\",\n  \"items\": [\n    {\n      \"code\": \"BLOOD_TEST\",\n      \"quantity\": 2\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/examinations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "examinations"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bước 5: bác sĩ ghi kết quả khám",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.collectionVariables.set('examinationId', pm.response.json().data.examination.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{doctor1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"appointmentId\": \"{{appointmentId}}\",\n  \"symptoms\": \"Dữ liệu giả lập\",\n  \"diagnosis\": \"Dữ liệu giả lập\",\n  \"conclusion\": \"Dữ liệu giả lập\",\n  \"items\": [\n    {\n      \"code\": \"BLOOD_TEST\",\n      \"quantity\": 2\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/examinations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "examinations"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bước 5: ghi lần nữa (BR-08)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 INVALID_STATE', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('INVALID_STATE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{doctor1Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"appointmentId\": \"{{appointmentId}}\",\n  \"symptoms\": \"Dữ liệu giả lập\",\n  \"diagnosis\": \"Dữ liệu giả lập\",\n  \"conclusion\": \"Dữ liệu giả lập\",\n  \"items\": [\n    {\n      \"code\": \"BLOOD_TEST\",\n      \"quantity\": 2\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/examinations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "examinations"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bước 5: đã có kết quả thì không hủy lịch được nữa",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 INVALID_STATE', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('INVALID_STATE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{receptionistToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Quá muộn\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/appointments/{{appointmentId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "appointments",
+                "{{appointmentId}}",
+                "cancel"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bước 5: bệnh nhân xem kết quả",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('đúng chẩn đoán', () => pm.expect(pm.response.json().data.diagnosis).to.eql('Dữ liệu giả lập'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{newPatientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/examinations/{{examinationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "examinations",
+                "{{examinationId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bước 5: lịch chuyển sang đã khám qua Kafka",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const round = Number(pm.collectionVariables.get('round') || 0) + 1;",
+                  "const found = pm.response.code === 200 ? pm.response.json().data : null;",
+                  "if (!(found && (found.appointment.status === 'COMPLETED')) && round < 20) {",
+                  "    pm.collectionVariables.set('round', String(round));",
+                  "    setTimeout(() => {}, 1000);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.collectionVariables.set('round', '0');",
+                  "    pm.test('tới nơi sau tối đa 20 giây', () => pm.expect(found.appointment.status === 'COMPLETED').to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{newPatientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/appointments/{{appointmentId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "appointments",
+                "{{appointmentId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bước 6: hóa đơn được lập tự động qua Kafka (BR-09)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const round = Number(pm.collectionVariables.get('round') || 0) + 1;",
+                  "const found = pm.response.code === 200 ? pm.response.json().data : null;",
+                  "if (!(found && (found.items.length > 0)) && round < 20) {",
+                  "    pm.collectionVariables.set('round', String(round));",
+                  "    setTimeout(() => {}, 1000);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.collectionVariables.set('round', '0');",
+                  "    pm.test('tới nơi sau tối đa 20 giây', () => pm.expect(found.items.length > 0).to.eql(true));",
+                  "    pm.collectionVariables.set('invoiceId', found.items[0].id);",
+                  "    pm.test('150.000 + 2 × 80.000 (BR-11)', () => pm.expect(found.items[0].totalAmount).to.eql(310000));",
+                  "    pm.test('chỉ một hóa đơn', () => pm.expect(found.totalItems).to.eql(1));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{newPatientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/invoices",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "invoices"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bước 6: thanh toán",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('đã thanh toán', () => pm.expect(pm.response.json().data.invoice.status).to.eql('PAID'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{newPatientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{bookingKey}}-tra"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/invoices/{{invoiceId}}/pay",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "invoices",
+                "{{invoiceId}}",
+                "pay"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bước 6: gửi lại cùng khóa",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{newPatientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{bookingKey}}-tra"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/invoices/{{invoiceId}}/pay",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "invoices",
+                "{{invoiceId}}",
+                "pay"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bước 6: trả lần nữa bằng khóa khác",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 INVALID_STATE', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('INVALID_STATE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{newPatientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{bookingKey}}-tra-2"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/invoices/{{invoiceId}}/pay",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "invoices",
+                "{{invoiceId}}",
+                "pay"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bước 6: được báo đủ từng bước",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const round = Number(pm.collectionVariables.get('round') || 0) + 1;",
+                  "const found = pm.response.code === 200 ? pm.response.json().data : null;",
+                  "if (!(found && (found.totalItems >= 7)) && round < 20) {",
+                  "    pm.collectionVariables.set('round', String(round));",
+                  "    setTimeout(() => {}, 1000);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.collectionVariables.set('round', '0');",
+                  "    pm.test('tới nơi sau tối đa 20 giây', () => pm.expect(found.totalItems >= 7).to.eql(true));",
+                  "    pm.collectionVariables.set('notificationId', found.items[0].id);",
+                  "    pm.test('đủ loại, mỗi event một lần', () => pm.expect(found.items.map((n) => n.eventType).sort()).to.eql(['appointment.booked', 'appointment.confirmed', 'appointment.confirmed', 'appointment.rescheduled', 'examination.completed', 'invoice.created', 'invoice.paid']));",
+                  "    pm.test('thông báo không lộ kết quả khám (BR-13)', () => pm.expect(pm.response.text()).to.not.include('Dữ liệu giả lập'));",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{newPatientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bước 6: đánh dấu đã đọc",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('đã đọc', () => pm.expect(pm.response.json().data.read).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{newPatientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/{{notificationId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "{{notificationId}}",
+                "read"
+              ]
+            }
+          }
         }
       ]
     },
@@ -1422,6 +2131,228 @@
                 "doctors",
                 "00000000-0000-4000-8000-000000000022",
                 "shifts"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bệnh nhân khác xem kết quả khám (BR-12)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 RESOURCE_NOT_FOUND', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql('RESOURCE_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{patient2Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/examinations/{{examinationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "examinations",
+                "{{examinationId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bác sĩ khác xem kết quả khám (BR-12)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 RESOURCE_NOT_FOUND', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql('RESOURCE_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{doctor2Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/examinations/{{examinationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "examinations",
+                "{{examinationId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bệnh nhân khác xem hóa đơn",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 RESOURCE_NOT_FOUND', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql('RESOURCE_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{patient2Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/invoices/{{invoiceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "invoices",
+                "{{invoiceId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bệnh nhân khác trả hóa đơn",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 RESOURCE_NOT_FOUND', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql('RESOURCE_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{patient2Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{bookingKey}}-nguoi-la"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/invoices/{{invoiceId}}/pay",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "invoices",
+                "{{invoiceId}}",
+                "pay"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Người khác đánh dấu đã đọc thông báo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 RESOURCE_NOT_FOUND', () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql('RESOURCE_NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{patient2Token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/{{notificationId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "{{notificationId}}",
+                "read"
               ]
             }
           }
@@ -6323,6 +7254,1754 @@
               }
             }
           ]
+        },
+        {
+          "name": "POST /examinations (DOCTOR)",
+          "item": [
+            {
+              "name": "POST /examinations: không token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 UNAUTHORIZED', () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"appointmentId\": \"00000000-0000-4000-8000-0000000000ff\",\n  \"symptoms\": \"Dữ liệu giả lập\",\n  \"diagnosis\": \"Dữ liệu giả lập\",\n  \"conclusion\": \"Dữ liệu giả lập\",\n  \"items\": [\n    {\n      \"code\": \"BLOOD_TEST\",\n      \"quantity\": 2\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/examinations",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "examinations"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "POST /examinations: bệnh nhân bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{newPatientToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"appointmentId\": \"00000000-0000-4000-8000-0000000000ff\",\n  \"symptoms\": \"Dữ liệu giả lập\",\n  \"diagnosis\": \"Dữ liệu giả lập\",\n  \"conclusion\": \"Dữ liệu giả lập\",\n  \"items\": [\n    {\n      \"code\": \"BLOOD_TEST\",\n      \"quantity\": 2\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/examinations",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "examinations"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "POST /examinations: lễ tân bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{receptionistToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"appointmentId\": \"00000000-0000-4000-8000-0000000000ff\",\n  \"symptoms\": \"Dữ liệu giả lập\",\n  \"diagnosis\": \"Dữ liệu giả lập\",\n  \"conclusion\": \"Dữ liệu giả lập\",\n  \"items\": [\n    {\n      \"code\": \"BLOOD_TEST\",\n      \"quantity\": 2\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/examinations",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "examinations"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "POST /examinations: quản trị bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"appointmentId\": \"00000000-0000-4000-8000-0000000000ff\",\n  \"symptoms\": \"Dữ liệu giả lập\",\n  \"diagnosis\": \"Dữ liệu giả lập\",\n  \"conclusion\": \"Dữ liệu giả lập\",\n  \"items\": [\n    {\n      \"code\": \"BLOOD_TEST\",\n      \"quantity\": 2\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/examinations",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "examinations"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /examinations (PATIENT, DOCTOR)",
+          "item": [
+            {
+              "name": "GET /examinations: không token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 UNAUTHORIZED', () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/examinations",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "examinations"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /examinations: lễ tân bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{receptionistToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/examinations",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "examinations"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /examinations: quản trị bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/examinations",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "examinations"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /examinations: bác sĩ được phép",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{doctor1Token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/examinations",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "examinations"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /examinations/{id} (PATIENT, DOCTOR)",
+          "item": [
+            {
+              "name": "GET /examinations/{id}: không token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 UNAUTHORIZED', () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/examinations/00000000-0000-4000-8000-0000000000ff",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "examinations",
+                    "00000000-0000-4000-8000-0000000000ff"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /examinations/{id}: lễ tân bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{receptionistToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/examinations/00000000-0000-4000-8000-0000000000ff",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "examinations",
+                    "00000000-0000-4000-8000-0000000000ff"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /examinations/{id}: quản trị bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/examinations/00000000-0000-4000-8000-0000000000ff",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "examinations",
+                    "00000000-0000-4000-8000-0000000000ff"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /service-prices (mọi vai trò)",
+          "item": [
+            {
+              "name": "GET /service-prices: không token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 UNAUTHORIZED', () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/service-prices",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "service-prices"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /service-prices: bác sĩ được phép",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{doctor1Token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/service-prices",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "service-prices"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /service-prices (ADMIN)",
+          "item": [
+            {
+              "name": "POST /service-prices: không token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 UNAUTHORIZED', () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"POSTMAN\",\n  \"name\": \"Không được tạo\",\n  \"unitPrice\": 1000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/service-prices",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "service-prices"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "POST /service-prices: bệnh nhân bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{newPatientToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"POSTMAN\",\n  \"name\": \"Không được tạo\",\n  \"unitPrice\": 1000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/service-prices",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "service-prices"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "POST /service-prices: bác sĩ bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{doctor1Token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"POSTMAN\",\n  \"name\": \"Không được tạo\",\n  \"unitPrice\": 1000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/service-prices",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "service-prices"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "POST /service-prices: lễ tân bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{receptionistToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"POSTMAN\",\n  \"name\": \"Không được tạo\",\n  \"unitPrice\": 1000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/service-prices",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "service-prices"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT /service-prices/XRAY (ADMIN)",
+          "item": [
+            {
+              "name": "PUT /service-prices/XRAY: không token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 UNAUTHORIZED', () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Không được sửa\",\n  \"unitPrice\": 1000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/service-prices/XRAY",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "service-prices",
+                    "XRAY"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "PUT /service-prices/XRAY: bệnh nhân bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{newPatientToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Không được sửa\",\n  \"unitPrice\": 1000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/service-prices/XRAY",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "service-prices",
+                    "XRAY"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "PUT /service-prices/XRAY: bác sĩ bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{doctor1Token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Không được sửa\",\n  \"unitPrice\": 1000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/service-prices/XRAY",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "service-prices",
+                    "XRAY"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "PUT /service-prices/XRAY: lễ tân bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{receptionistToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"Không được sửa\",\n  \"unitPrice\": 1000\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/service-prices/XRAY",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "service-prices",
+                    "XRAY"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /invoices (PATIENT, RECEPTIONIST, ADMIN)",
+          "item": [
+            {
+              "name": "GET /invoices: không token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 UNAUTHORIZED', () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/invoices",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invoices"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /invoices: bác sĩ bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{doctor1Token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/invoices",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invoices"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /invoices: lễ tân được phép",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{receptionistToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/invoices",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invoices"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /invoices/{id} (PATIENT, RECEPTIONIST, ADMIN)",
+          "item": [
+            {
+              "name": "GET /invoices/{id}: không token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 UNAUTHORIZED', () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/invoices/00000000-0000-4000-8000-0000000000ff",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invoices",
+                    "00000000-0000-4000-8000-0000000000ff"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /invoices/{id}: bác sĩ bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{doctor1Token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/invoices/00000000-0000-4000-8000-0000000000ff",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invoices",
+                    "00000000-0000-4000-8000-0000000000ff"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /invoices/{id}/pay (PATIENT, RECEPTIONIST)",
+          "item": [
+            {
+              "name": "POST /invoices/{id}/pay: không token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 UNAUTHORIZED', () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "postman-ma-tran"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/invoices/00000000-0000-4000-8000-0000000000ff/pay",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invoices",
+                    "00000000-0000-4000-8000-0000000000ff",
+                    "pay"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "POST /invoices/{id}/pay: bác sĩ bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{doctor1Token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "postman-ma-tran"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/invoices/00000000-0000-4000-8000-0000000000ff/pay",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invoices",
+                    "00000000-0000-4000-8000-0000000000ff",
+                    "pay"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "POST /invoices/{id}/pay: quản trị bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{adminToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "postman-ma-tran"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/invoices/00000000-0000-4000-8000-0000000000ff/pay",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invoices",
+                    "00000000-0000-4000-8000-0000000000ff",
+                    "pay"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /invoices/{id}/void (ADMIN)",
+          "item": [
+            {
+              "name": "POST /invoices/{id}/void: không token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 UNAUTHORIZED', () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Không được hủy\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/invoices/00000000-0000-4000-8000-0000000000ff/void",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invoices",
+                    "00000000-0000-4000-8000-0000000000ff",
+                    "void"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "POST /invoices/{id}/void: bệnh nhân bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{newPatientToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Không được hủy\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/invoices/00000000-0000-4000-8000-0000000000ff/void",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invoices",
+                    "00000000-0000-4000-8000-0000000000ff",
+                    "void"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "POST /invoices/{id}/void: bác sĩ bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{doctor1Token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Không được hủy\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/invoices/00000000-0000-4000-8000-0000000000ff/void",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invoices",
+                    "00000000-0000-4000-8000-0000000000ff",
+                    "void"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "POST /invoices/{id}/void: lễ tân bị từ chối",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('403 ACCESS_DENIED', () => {",
+                      "    pm.response.to.have.status(403);",
+                      "    pm.expect(pm.response.json().code).to.eql('ACCESS_DENIED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{receptionistToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Không được hủy\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/invoices/00000000-0000-4000-8000-0000000000ff/void",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "invoices",
+                    "00000000-0000-4000-8000-0000000000ff",
+                    "void"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /notifications (mọi vai trò)",
+          "item": [
+            {
+              "name": "GET /notifications: không token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 UNAUTHORIZED', () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications"
+                  ]
+                }
+              }
+            },
+            {
+              "name": "GET /notifications: bác sĩ được phép",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('200', () => {",
+                      "    pm.response.to.have.status(200);",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{doctor1Token}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications"
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /notifications/{id}/read (mọi vai trò)",
+          "item": [
+            {
+              "name": "POST /notifications/{id}/read: không token",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test('401 UNAUTHORIZED', () => {",
+                      "    pm.response.to.have.status(401);",
+                      "    pm.expect(pm.response.json().code).to.eql('UNAUTHORIZED');",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/00000000-0000-4000-8000-0000000000ff/read",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "00000000-0000-4000-8000-0000000000ff",
+                    "read"
+                  ]
+                }
+              }
+            }
+          ]
         }
       ]
     },
@@ -6656,6 +9335,219 @@
                 "api",
                 "v1",
                 "users"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Lễ tân xem hóa đơn",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('có tên bệnh nhân', () => pm.expect(pm.response.json().data.invoice.patientName).to.eql('Bệnh nhân Postman'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{receptionistToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/invoices/{{invoiceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "invoices",
+                "{{invoiceId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Quản trị hủy hóa đơn đã thanh toán",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 INVALID_STATE', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('INVALID_STATE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Thử hủy\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/invoices/{{invoiceId}}/void",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "invoices",
+                "{{invoiceId}}",
+                "void"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Quản trị sửa bảng giá",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Chụp X-quang\",\n  \"unitPrice\": 120000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/service-prices/XRAY",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "service-prices",
+                "XRAY"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Quản trị thêm dịch vụ trùng mã",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 DUPLICATE_RESOURCE', () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql('DUPLICATE_RESOURCE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"CONSULTATION\",\n  \"name\": \"Khám bệnh\",\n  \"unitPrice\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/service-prices",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "service-prices"
               ]
             }
           }
@@ -7252,69 +10144,6 @@
                 "v1",
                 "auth",
                 "login"
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "6. Dọn dẹp",
-      "item": [
-        {
-          "name": "Dọn dẹp: hủy lịch vừa đặt",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('200', () => {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "pm.test('đã hủy', () => pm.expect(pm.response.json().data.status).to.eql('CANCELLED'));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{receptionistToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"reason\": \"Kết thúc lượt kiểm bằng Postman\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/appointments/{{appointmentId}}/cancel",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "v1",
-                "appointments",
-                "{{appointmentId}}",
-                "cancel"
               ]
             }
           }

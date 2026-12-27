@@ -30,10 +30,3 @@ export const confirmAppointment = (id: string) => api<Appointment>('POST', `/app
 export const rescheduleAppointment = (id: string, startAt: string) => api<Appointment>('POST', `/appointments/${id}/reschedule`, { startAt });
 export const cancelAppointment = (id: string, reason: string) => api<Appointment>('POST', `/appointments/${id}/cancel`, { reason });
 export const markNoShow = (id: string) => api<Appointment>('POST', `/appointments/${id}/no-show`);
-
-/**
- * Mã chống gửi lặp: một mã cho một ý định đặt lịch, gửi lại khi mất mạng thì dùng lại mã cũ.
- * Không dùng crypto.randomUUID(): trình duyệt chỉ cho gọi trên HTTPS, còn trang này chạy HTTP.
- */
-export const newIdempotencyKey = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
