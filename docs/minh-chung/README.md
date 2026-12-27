@@ -12,7 +12,8 @@ Giờ ghi trong bảng là giờ Việt Nam.
 | 3 | Metrics thay đổi | `scripts/demo-tai.sh`: 5 khung giờ, khung nào cũng đúng một người đặt được (201), một người bị chặn (409) | Grafana › Tổng quan |
 | 4 | Truy vết Correlation ID | Một mã ra log của web, gateway, appointment, patient, doctor, notification | Kibana › *Truy vết một request* |
 | 5 | Service chết | Bảng dưới | [ảnh Discord](kb5-canh-bao-discord.png), `scripts/demo-su-co.sh` |
-| 6 | Rollback | Lùi một bản 3 phút 48 giây, [tiến lại](https://github.com/HoangGiaBaoo/MD05_Project/actions/runs/52095677510) 3 phút 58 giây. Tự lùi khi bản mới hỏng: `03-devops.md` §5 | [ảnh](kb6-rollback.png) |
+| 6 | Bản hỏng, tự lùi | Bảng dưới | [ảnh](kb6-tu-lui-ban.png), [lượt chạy](https://github.com/HoangGiaBaoo/MD05_Project/actions/runs/52109772495) |
+| 6 | Lùi bằng tay | Lùi một bản 3 phút 48 giây, [tiến lại](https://github.com/HoangGiaBaoo/MD05_Project/actions/runs/52095677510) 3 phút 58 giây | [ảnh](kb6-rollback.png), [lượt chạy](https://github.com/HoangGiaBaoo/MD05_Project/actions/runs/52095203817) |
 
 ### Kịch bản 5: `billing-service` chết lúc bác sĩ ghi kết quả khám
 
@@ -26,6 +27,22 @@ Giờ ghi trong bảng là giờ Việt Nam.
 | 19:13:50 | 138 giây | Discord nhận tin đã khôi phục |
 
 Trên Kibana, mã `su-co-1798373490` nối cả chuỗi này, từ request của bác sĩ tới hóa đơn lập sau đó gần hai phút: mã đi theo event qua outbox và Kafka.
+
+### Kịch bản 6: merge một bản hỏng vào `main`
+
+[PR #23](https://github.com/HoangGiaBaoo/MD05_Project/pull/23) làm `billing-service` đòi một biến môi trường mà server không khai báo. CI vẫn xanh vì test không chạy profile `prod`.
+
+| Giờ | Việc |
+|---|---|
+| 19:38:47 | Merge. CI xanh, image mới lên GHCR lúc 19:43 |
+| 19:43:16 | Bắt đầu triển khai, thay lần lượt từng service |
+| 19:45:50 | `billing-service` báo `Failed to bind properties under 'server.tomcat.threads.max'` rồi thoát |
+| 19:46:01 | `deploy.sh` thấy container không khỏe, dừng lại và quay về bản cũ |
+| 19:47:08 | Cảnh báo `ServiceDown` |
+| 19:48:16 | Bản cũ chạy lại đủ, smoke test đạt. Job `deploy` **đỏ** để người merge biết mà sửa |
+
+Không ai can thiệp. Gián đoạn đo bằng Prometheus (15 giây một lần): `billing-service` 150 giây, `appointment-service` 75 giây, `api-gateway` 45 giây. Năm service
+còn lại chưa tới lượt thay nên không mất giây nào. Sau đó [PR #25](https://github.com/HoangGiaBaoo/MD05_Project/pull/25) gỡ commit hỏng khỏi `main`.
 
 ## Test và quét lỗ hổng
 

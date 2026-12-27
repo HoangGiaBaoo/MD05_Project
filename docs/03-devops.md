@@ -134,6 +134,7 @@ commit hỏng nên sẽ đưa nó trở lại.
 | Container `unhealthy` | Tự lùi, 65 giây từ lúc bắt đầu tới lúc bản cũ chạy lại |
 | Mọi container healthy nhưng smoke test hỏng | Tự lùi, smoke test cũng về bản cũ |
 | Container `unhealthy`, SSH bị cắt sau 8 giây và không ghi được `releases.log` | Script tự chạy nốt và lùi về bản cũ |
+| Bản hỏng đi qua cả pipeline, 27/12/2026 | Tự lùi, 2 phút 15 giây từ lúc phát hiện tới lúc bản cũ chạy lại đủ. Dòng thời gian: [minh-chung/](minh-chung/README.md) |
 | Workflow *Rollback* bấm trên GitHub, 27/12/2026 | Lùi một bản 3 phút 48 giây, tiến lại 3 phút 58 giây. Đủ 9 container đúng bản, smoke test đạt cả hai lần ([lùi](https://github.com/HoangGiaBaoo/MD05_Project/actions/runs/52095203817), [tiến](https://github.com/HoangGiaBaoo/MD05_Project/actions/runs/52095677510)) |
 
 Mỗi service chỉ chạy một container nên deploy không phải zero-downtime. Đo trên server, hỏi từng service mỗi giây trong lúc triển khai, 27/12/2026:

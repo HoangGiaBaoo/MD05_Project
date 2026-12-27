@@ -36,7 +36,7 @@ compose, `prometheus.yml`, route gateway. Dùng `/ke-hoach <việc>` để chia 
 | 3 | Metrics thay đổi | `scripts/demo-tai.sh http://<server>`: 200 request xem lịch, rồi hai bệnh nhân tranh 5 khung giờ | Grafana › Tổng quan: request/s, p95, *Đặt lịch mỗi phút* có cả "đặt được" và "bị chặn vì trùng giờ" |
 | 4 | Truy vết Correlation ID | Mã do `demo-tai.sh` in ra ở dòng cuối, hoặc `X-Correlation-Id` ở header trả về khi đặt lịch trên web | Kibana: log gateway → appointment → doctor → notification cùng một mã |
 | 5 | Service chết | `ssh deploy@<server> 'cd hospital && bash -s' < scripts/demo-su-co.sh`: tắt `billing-service`, ghi một kết quả khám, chờ cảnh báo, bật lại | Cảnh báo `ServiceDown`; ghi kết quả khám **vẫn thành công**; bật lại billing → hóa đơn tự xuất hiện |
-| 6 | Bản lỗi và rollback | [PR #23](https://github.com/HoangGiaBaoo/MD05_Project/pull/23), nhánh `demo/broken-release`: test vẫn xanh nhưng profile `prod` đòi một biến môi trường chưa khai báo. Demo xong phải revert ngay | `deploy.sh` phát hiện, tự lùi bản, job đỏ, web vẫn chạy |
+| 6 | Bản lỗi và rollback | Nhánh `demo/*` chứa bản hỏng: test vẫn xanh nhưng profile `prod` đòi một biến môi trường chưa khai báo. Mở lại cho lần diễn tập sau: `git switch -c demo/broken-release-2 origin/main && git revert c2b3fc4`, rồi mở PR. Demo xong phải revert ngay | `deploy.sh` phát hiện, tự lùi bản, job đỏ, web vẫn chạy |
 
 Kịch bản 5 là chỗ chứng minh được giá trị của outbox + Kafka — nên giảng kỹ. Cho xem thêm lag của group `billing-service` tăng lên rồi về 0.
 

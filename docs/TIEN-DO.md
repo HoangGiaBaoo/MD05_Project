@@ -41,14 +41,15 @@ Giữ file này ngắn, dưới 4000 ký tự. Cập nhật: 27/12/2026.
 
 ## GĐ 7 đang ở đâu
 
-- Đã chạy trên server thật: kịch bản 1 đến 5 và Rollback bấm tay. Số liệu, ảnh: `minh-chung/README.md`.
+- **Lần 1: đủ sáu kịch bản chạy đúng trên server thật**, ngày 27/12/2026. Số liệu, ảnh: `minh-chung/README.md`.
+- Bản hỏng đi qua cả pipeline (PR #23): server tự lùi, không ai can thiệp. Đã gỡ ở PR #25.
 - Báo cáo sự cố thật: lượt đặt đầu tiên mất 13 giây vì service bị đẩy ra swap (`su-co/`), sửa ở PR #24.
 
 ## Việc tiếp theo
 
-1. Kịch bản 6 bằng pipeline thật: merge PR #23, xem server tự lùi bản, revert ngay.
-2. Chụp ảnh Grafana, Kibana vào `minh-chung/`.
-3. Đi trọn sáu kịch bản lần thứ hai, liền một mạch.
+1. Chụp ảnh Grafana, Kibana vào `minh-chung/`.
+2. Lần 2: đi trọn sáu kịch bản liền một mạch, vừa làm vừa nói như lúc bảo vệ.
+3. Luyện vấn đáp (`/van-dap`).
 4. **Không merge PR #3.**
 
 ## Đang chờ
