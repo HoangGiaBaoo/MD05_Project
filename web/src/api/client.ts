@@ -68,3 +68,10 @@ export async function api<T>(method: string, path: string, body?: unknown, heade
     json?.correlationId ?? response.headers.get('X-Correlation-Id') ?? undefined,
   );
 }
+
+/**
+ * Mã chống gửi lặp: một mã cho một ý định đặt lịch hay trả tiền, gửi lại khi mất mạng thì dùng lại mã cũ.
+ * Không dùng crypto.randomUUID(): trình duyệt chỉ cho gọi trên HTTPS, còn trang này chạy HTTP.
+ */
+export const newIdempotencyKey = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');

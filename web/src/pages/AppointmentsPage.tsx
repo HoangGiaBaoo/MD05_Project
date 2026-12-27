@@ -5,6 +5,7 @@ import { STATUS_LABEL, type Appointment, type AppointmentStatus, type Slot } fro
 import type { ApiError } from '../api/client';
 import type { Role } from '../api/identity';
 import { useAuth } from '../auth';
+import { ExaminationForm } from '../components/ExaminationForm';
 import { SlotPicker } from '../components/SlotPicker';
 import { ErrorNotice, Modal, Pager, SelectField, TextField } from '../components/ui';
 import { formatDay, formatTime, toIsoDay } from '../time';
@@ -24,8 +25,11 @@ export function AppointmentsPage() {
   const [message, setMessage] = useState<string | null>((useLocation().state as { message?: string } | null)?.message ?? null);
   const [actionError, setActionError] = useState<ApiError | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<{ kind: 'cancel' | 'reschedule'; target: Appointment } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: 'cancel' | 'reschedule' | 'examine'; target: Appointment } | null>(null);
   const list = useLoad(() => appointments.searchAppointments({ status, from: date, to: date, page }), [status, date, page]);
+  // Lịch chuyển sang "đã khám" nhờ event, chậm hơn lúc bác sĩ bấm gửi một nhịp: tự nhớ để không mời ghi kết quả lần nữa.
+  const [examined, setExamined] = useState<string[]>([]);
+  const items = list.data?.items.map((a) => (examined.includes(a.id) ? { ...a, status: 'COMPLETED' as const } : a));
 
   if (!user) return null;
 
@@ -68,8 +72,8 @@ export function AppointmentsPage() {
       <ErrorNotice error={actionError ?? list.error} />
       {message && !actionError && <p className="notice notice-success" role="status">{message}</p>}
 
-      {list.data?.items.length === 0 && <p className="empty">{isPatient ? 'Bạn chưa có lịch hẹn nào ở đây.' : 'Không có lịch hẹn nào trong ngày này.'}</p>}
-      {list.data && list.data.items.length > 0 && (
+      {items?.length === 0 && <p className="empty">{isPatient ? 'Bạn chưa có lịch hẹn nào ở đây.' : 'Không có lịch hẹn nào trong ngày này.'}</p>}
+      {items && items.length > 0 && (
         <div className="table-scroll">
           <table>
             <thead>
@@ -82,7 +86,7 @@ export function AppointmentsPage() {
               </tr>
             </thead>
             <tbody>
-              {list.data.items.map((a) => (
+              {items.map((a) => (
                 <tr key={a.id}>
                   <td><strong className="when">{formatTime(a.startAt)}</strong> {!date && formatDay(a.startAt)}</td>
                   {user.role !== 'PATIENT' && <td>{a.patientName}</td>}
@@ -95,6 +99,7 @@ export function AppointmentsPage() {
                     <RowActions appointment={a} role={user.role} busy={busyId === a.id}
                       onConfirm={() => run(a, appointments.confirmAppointment, `Đã xác nhận lịch ${formatTime(a.startAt)} của ${a.patientName}.`)}
                       onNoShow={() => run(a, appointments.markNoShow, `Đã đánh dấu ${a.patientName} không đến.`)}
+                      onExamine={() => setDialog({ kind: 'examine', target: a })}
                       onReschedule={() => setDialog({ kind: 'reschedule', target: a })}
                       onCancel={() => setDialog({ kind: 'cancel', target: a })} />
                   </td>
@@ -106,6 +111,10 @@ export function AppointmentsPage() {
       )}
       <Pager data={list.data} onPage={setPage} />
 
+      {dialog?.kind === 'examine' && (
+        <ExaminationForm appointment={dialog.target} onClose={() => { setDialog(null); void list.reload(); }}
+          onSaved={() => { setExamined((old) => [...old, dialog.target.id]); done(`Đã gửi kết quả khám của ${dialog.target.patientName}.`); }} />
+      )}
       {dialog?.kind === 'cancel' && (
         <CancelDialog target={dialog.target} onClose={() => setDialog(null)} onDone={() => done('Đã hủy lịch hẹn, khung giờ đã được nhả ra.')} />
       )}
@@ -123,12 +132,13 @@ type RowProps = {
   busy: boolean;
   onConfirm: () => void;
   onNoShow: () => void;
+  onExamine: () => void;
   onReschedule: () => void;
   onCancel: () => void;
 };
 
 /** Chỉ hiện nút bấm được. Server vẫn kiểm lại tất cả. */
-function RowActions({ appointment: a, role, busy, onConfirm, onNoShow, onReschedule, onCancel }: RowProps) {
+function RowActions({ appointment: a, role, busy, onConfirm, onNoShow, onExamine, onReschedule, onCancel }: RowProps) {
   const active: AppointmentStatus[] = ['PENDING', 'CONFIRMED'];
   const started = new Date(a.startAt) <= new Date();
   if (!active.includes(a.status) || (role === 'PATIENT' && started)) return null;
@@ -140,6 +150,7 @@ function RowActions({ appointment: a, role, busy, onConfirm, onNoShow, onResched
       {role === 'RECEPTIONIST' && a.status === 'PENDING' && !started && (
         <button type="button" className="button" disabled={busy} onClick={onConfirm}>Xác nhận</button>
       )}
+      {role === 'DOCTOR' && a.status === 'CONFIRMED' && <button type="button" className="button" disabled={busy} onClick={onExamine}>Ghi kết quả khám</button>}
       {role !== 'PATIENT' && a.status === 'CONFIRMED' && started && (
         <button type="button" className="button-quiet" disabled={busy} onClick={onNoShow}>Không đến</button>
       )}
@@ -167,13 +178,13 @@ function CancelDialog({ target, onClose, onDone }: { target: Appointment; onClos
   };
 
   return (
-    <Modal title="Hủy lịch hẹn" onClose={onClose}>
+    <Modal title="Hủy lịch hẹn" onClose={onClose} busy={busy}>
       <p className="dialog-lead">{formatTime(target.startAt)}, {formatDay(target.startAt)} với {target.doctorName}</p>
       <form onSubmit={submit}>
         <ErrorNotice error={error?.errors.length ? null : error} />
         <TextField label="Lý do hủy" name="reason" required maxLength={500} autoFocus error={error?.field('reason')} />
         <div className="dialog-actions">
-          <button type="button" className="button-quiet" onClick={onClose}>Giữ lịch</button>
+          <button type="button" className="button-quiet" disabled={busy} onClick={onClose}>Giữ lịch</button>
           <button type="submit" className="button button-danger" disabled={busy}>{busy ? 'Đang hủy…' : 'Hủy lịch'}</button>
         </div>
       </form>
@@ -202,12 +213,12 @@ function RescheduleDialog({ target, onClose, onDone }: { target: Appointment; on
   };
 
   return (
-    <Modal title="Đổi giờ khám" onClose={onClose} wide>
+    <Modal title="Đổi giờ khám" onClose={onClose} busy={busy} wide>
       <p className="dialog-lead">Đang hẹn {formatTime(target.startAt)}, {formatDay(target.startAt)} với {target.doctorName}</p>
       <SlotPicker doctorId={target.doctorId} value={slot} onChange={setSlot} round={round} />
       <ErrorNotice error={error} />
       <div className="dialog-actions">
-        <button type="button" className="button-quiet" onClick={onClose}>Giữ giờ cũ</button>
+        <button type="button" className="button-quiet" disabled={busy} onClick={onClose}>Giữ giờ cũ</button>
         <button type="button" className="button" disabled={!slot || busy} onClick={submit}>{busy ? 'Đang đổi…' : 'Đổi sang giờ này'}</button>
       </div>
     </Modal>

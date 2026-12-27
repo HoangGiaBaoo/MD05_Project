@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { bookAppointment, newIdempotencyKey, type Slot } from '../api/appointment';
-import type { ApiError } from '../api/client';
+import { bookAppointment, type Slot } from '../api/appointment';
+import { newIdempotencyKey, type ApiError } from '../api/client';
 import { listSpecialties, searchDoctors, type Doctor } from '../api/doctor';
 import { getPatient } from '../api/patient';
 import { useAuth } from '../auth';

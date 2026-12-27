@@ -119,7 +119,15 @@ commit hỏng nên sẽ đưa nó trở lại.
 | Mọi container healthy nhưng smoke test hỏng | Tự lùi, smoke test cũng về bản cũ |
 | Container `unhealthy`, SSH bị cắt sau 8 giây và không ghi được `releases.log` | Script tự chạy nốt và lùi về bản cũ |
 
-Mỗi service chỉ chạy một container nên lúc thay bản web gián đoạn khoảng nửa phút trở lại; deploy không phải zero-downtime.
+Mỗi service chỉ chạy một container nên deploy không phải zero-downtime. Thời gian không đăng nhập được, hỏi server 2 giây một lần, 27/12/2026:
+
+| Số service | Mỗi service khởi động | Gián đoạn |
+|---|---|---|
+| 6 (thêm billing) | 113–121 giây | 132 giây |
+| 7 (thêm notification) | 130–139 giây | 154 giây |
+
+Càng nhiều service cùng khởi động trên 2 vCPU thì mỗi cái càng chậm. Vì vậy `start-period` của healthcheck là 180 giây. Muốn ngắn lại thì thay lần
+lượt từng service thay vì cả loạt.
 
 ## 6. Docker Compose
 
@@ -180,16 +188,16 @@ VPS Ubuntu 24.04, **2 vCPU / 6 GB RAM / 40 GB đĩa**, 2 GB swap — chính là 
 
 | Nhóm | RAM | Nguồn số liệu |
 |---|---|---|
-| 7 service × ~310 MB | ~2,2 GB | đo identity-service sau 17.000 request, 25/12/2026 |
-| Kafka 370 · gateway 170 · web 20 · PostgreSQL ~200 MB | ~0,8 GB | đo cùng lúc; PostgreSQL ước tính cho 7 database |
-| Hệ điều hành + Docker | ~0,4 GB | đo trên VPS |
+| 7 service × ~300 MB | ~2,1 GB | đo trên VPS vài phút sau khi khởi động, 27/12/2026; sau 17.000 request thì ~310 MB |
+| Kafka 374 · gateway 153 · web 4 · PostgreSQL 134 MB | ~0,7 GB | đo cùng lúc, đủ 7 database |
+| Hệ điều hành + Docker | ~0,65 GB | đo trên VPS, 27/12/2026 |
 | Elasticsearch, Kibana | ~1,5–1,9 GB | **chưa đo**, `mem_limit` 1000 và 900 MB |
 | Prometheus, Grafana, Alertmanager, Fluent Bit, 2 exporter | ~0,5 GB | **chưa đo** |
 | **Tổng** | **~5,4–5,8 GB** trên 5,8 GB | vừa khít |
 
 - **QLTT và torano phải dừng** vì cùng giữ cổng 80. Đã dừng cả hai, cùng `nginx-8080`, `nginx-8081`, ngày 26/12/2026; dữ liệu còn nguyên trong volume.
   Bật lại: `cd ~/qltt` hoặc `cd ~/torano` rồi `docker compose start`. Push lên `main` của một trong hai repo đó sẽ tự bật nó lại và chiếm cổng 80.
-- Đo lại ở GĐ 6. Vẫn chật thì tắt Kibana khi không dùng (`docker compose stop kibana`): log vẫn được gom, bật lại là tra được.
+- Trước GĐ 6 máy còn trống 2,5 GB RAM (27/12/2026), phần giám sát và log cần 2,0–2,4 GB. Đo lại ở GĐ 6. Vẫn chật thì tắt Kibana khi không dùng (`docker compose stop kibana`): log vẫn được gom, bật lại là tra được.
 - **Mở rộng đĩa trước**: ổ 40 GB nhưng phân vùng mới 20 GB, còn trống 4,5 GB (26/12/2026), không đủ cho image của Elasticsearch, Kibana và các bản để rollback.
   `sda2` là phân vùng cuối nên mở được khi máy đang chạy: `sudo growpart /dev/sda 2` rồi `sudo resize2fs /dev/sda2`. Chụp snapshot trước.
 

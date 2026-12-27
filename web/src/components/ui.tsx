@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import type { ApiError, Page } from '../api/client';
 
 type FieldProps = { label: string; hint?: string; error?: string };
@@ -35,15 +35,36 @@ export function SelectField({ label, hint, error, children, ...select }: FieldPr
   );
 }
 
+export function TextAreaField({ label, hint, error, ...textarea }: FieldProps & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const id = useId();
+  return (
+    <Field id={id} label={label} hint={hint} error={error}>
+      <textarea id={id} aria-invalid={!!error} aria-describedby={`${id}-note`} {...textarea} />
+    </Field>
+  );
+}
+
 /** Hộp thoại: có mặt trong cây là đang mở, muốn đóng thì cha gỡ nó đi. Phím Esc do trình duyệt lo. */
-export function Modal({ title, onClose, wide, children }: { title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
+/**
+ * busy: đang chờ server trả lời thì không đóng được. Đóng sớm thì lỗi về muộn không còn chỗ hiện, người dùng tưởng đã xong;
+ * còn thành công về muộn thì đóng nhầm hộp thoại vừa mở sau đó.
+ */
+export function Modal({ title, onClose, wide, busy, children }: {
+  title: string; onClose: () => void; wide?: boolean; busy?: boolean; children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const id = useId();
   useEffect(() => {
-    if (!ref.current?.open) ref.current?.showModal();
+    if (!ref.current?.open) {
+      opener.current = document.activeElement as HTMLElement | null;
+      ref.current?.showModal();
+    }
+    return () => opener.current?.focus(); // người dùng bàn phím quay về đúng nút vừa bấm, không phải đi lại từ đầu trang
   }, []);
   return (
-    <dialog ref={ref} className={wide ? 'dialog-wide' : undefined} aria-labelledby={id} onClose={onClose}>
+    <dialog ref={ref} className={wide ? 'dialog-wide' : undefined} aria-labelledby={id}
+      onClose={() => (busy ? ref.current?.showModal() : onClose())}>
       <h2 id={id}>{title}</h2>
       {children}
     </dialog>
