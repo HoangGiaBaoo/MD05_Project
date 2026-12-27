@@ -12,9 +12,12 @@ x-logging: &logging
 # Máy chỉ có 6 GB cho mọi thứ: SerialGC và tầng biên dịch C1 đủ cho tải demo mà ít tốn bộ nhớ hơn mặc định.
 x-java: &java-options -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xss512k -Xmx128m -XX:MaxMetaspaceSize=160m
 
+# memswap_limit bằng mem_limit nghĩa là không được dùng swap. Máy thiếu RAM thì phần giám sát phải nhường, không phải ứng dụng: từng đo được
+# lượt đặt lịch đầu tiên mất 13 giây vì bộ nhớ của service nằm ngoài đĩa, trong khi Kibana không mất byte nào.
 x-service: &service
   restart: unless-stopped
   mem_limit: 384m
+  memswap_limit: 384m
   logging: *logging
   networks: [backend, data]
   depends_on:
@@ -35,6 +38,7 @@ services:
     command: ["postgres", "-c", "log_error_verbosity=terse"]   # không ghi giá trị cột (email…) vào log lỗi
     restart: unless-stopped
     mem_limit: 384m
+    memswap_limit: 384m
     logging: *logging
     networks: [data]           # không publish cổng: Docker mở cổng đi vòng qua UFW
     environment:
@@ -55,6 +59,7 @@ services:
     image: apache/kafka:4.4.0
     restart: unless-stopped
     mem_limit: 640m
+    memswap_limit: 640m
     logging: *logging
     networks: [data]
     environment:
@@ -79,6 +84,7 @@ services:
     image: ghcr.io/hoanggiabaoo/hospital-web:${IMAGE_TAG:?}
     restart: unless-stopped
     mem_limit: 64m
+    memswap_limit: 64m
     logging: *logging
     networks: [edge]
     ports: ["${WEB_PORT:-80}:8080"]            # cổng DUY NHẤT mở ra Internet
@@ -88,6 +94,7 @@ services:
     image: ghcr.io/hoanggiabaoo/hospital-api-gateway:${IMAGE_TAG:?}
     restart: unless-stopped
     mem_limit: 320m
+    memswap_limit: 320m
     logging: *logging
     networks: [edge, backend]                  # không vào được mạng data
     environment:
