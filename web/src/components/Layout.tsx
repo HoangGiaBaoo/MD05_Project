@@ -5,7 +5,12 @@ import { useAuth } from '../auth';
 // Chỉ có mục đã làm xong; thêm màn hình nào thì thêm một dòng ở đây.
 const MENU: { to: string; label: string; roles: Role[] }[] = [
   { to: '/', label: 'Trang của tôi', roles: ['PATIENT', 'DOCTOR', 'RECEPTIONIST', 'ADMIN'] },
+  { to: '/book', label: 'Đặt lịch khám', roles: ['PATIENT'] },
+  { to: '/appointments', label: 'Lịch hẹn', roles: ['PATIENT', 'DOCTOR', 'RECEPTIONIST'] },
+  { to: '/shifts', label: 'Ca làm việc', roles: ['DOCTOR'] },
+  { to: '/patients', label: 'Bệnh nhân', roles: ['RECEPTIONIST'] },
   { to: '/admin/users', label: 'Tài khoản', roles: ['ADMIN'] },
+  { to: '/admin/doctors', label: 'Bác sĩ', roles: ['ADMIN'] },
 ];
 
 export function Layout() {
