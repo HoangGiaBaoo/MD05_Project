@@ -30,8 +30,7 @@ public class ExaminationService {
      */
     public ExaminationDetailResponse record(CurrentUser doctor, CreateExaminationRequest request) {
         requireOneLinePerService(request);
-        var appointment = appointments.find(request.appointmentId())
-                .filter(a -> a.doctorId().equals(doctor.id()))        // BR-07; lịch của bác sĩ khác thì coi như không có
+        var appointment = appointments.startExamination(request.appointmentId(), doctor.id())       // BR-07
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Không tìm thấy lịch hẹn"));
         if (!"CONFIRMED".equals(appointment.status())) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "COMPLETED".equals(appointment.status())

@@ -6,7 +6,7 @@ import com.hospital.appointment.entity.AppointmentStatus;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Trả cho examination-service. Họ tên đi đường này vì event không được chứa họ tên. */
+/** Trả cho service khác. Họ tên đi đường này vì event không được chứa họ tên. */
 public record AppointmentSummary(UUID id, UUID patientId, String patientName, UUID doctorId, String doctorName,
                                  Instant startAt, AppointmentStatus status) {
     public static AppointmentSummary of(Appointment a) {

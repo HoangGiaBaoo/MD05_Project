@@ -33,6 +33,7 @@ public class Appointment {
     private AppointmentStatus status;
     private String cancelReason;
     private Instant slotTakenAt;   // khi đặt, hoặc lần đổi giờ gần nhất
+    private Instant examinationStartedAt;
     private Instant createdAt;
     @Version
     private Long version;        // kiểu Long, để null: JPA biết đây là bản ghi mới dù id đã có sẵn
@@ -76,12 +77,26 @@ public class Appointment {
         moveTo(AppointmentStatus.NO_SHOW);
     }
 
-    /** Bác sĩ đã ghi kết quả khám. Lịch bị hủy hay đổi giờ đúng lúc đó thì báo lỗi, không lặng lẽ sửa thành "đã khám". */
+    /**
+     * Giữ lịch lại trước khi examination-service lưu kết quả. Nếu chỉ chờ event báo khám xong thì trong lúc event chưa tới, lịch vẫn
+     * hủy được: bệnh nhân có kết quả khám và hóa đơn cho một lịch đã hủy. Gọi lại nhiều lần cũng như một lần.
+     */
+    public void startExamination(Instant now) {
+        if (status == AppointmentStatus.CONFIRMED && examinationStartedAt == null) examinationStartedAt = now;
+    }
+
+    public boolean isExaminationStarted() {
+        return examinationStartedAt != null;
+    }
+
     public void complete() {
         moveTo(AppointmentStatus.COMPLETED);
     }
 
     private void moveTo(AppointmentStatus to) {
+        if (isExaminationStarted() && to != AppointmentStatus.COMPLETED) {
+            throw new BusinessException(ErrorCode.INVALID_STATE, "Bác sĩ đã ghi kết quả khám cho lịch hẹn này nên không thay đổi được nữa");
+        }
         if (!status.canMoveTo(to)) {
             throw new BusinessException(ErrorCode.INVALID_STATE, "Lịch hẹn không còn ở trạng thái cho phép thao tác này");
         }

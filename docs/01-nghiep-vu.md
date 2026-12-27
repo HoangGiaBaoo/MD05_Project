@@ -55,6 +55,9 @@ Bệnh nhân / lễ tân ──(6) thanh toán mô phỏng (Idempotency-Key)─�
 
 `COMPLETED`, `CANCELLED`, `NO_SHOW` là trạng thái cuối.
 
+Bác sĩ vừa gửi kết quả khám thì lịch bị giữ lại ngay (`examination_started_at`): vẫn là `CONFIRMED` nhưng chỉ còn đi tới `COMPLETED`. Không có bước này thì
+trong lúc event `examination.completed` chưa tới, lễ tân vẫn hủy được một lịch đã có kết quả khám và hóa đơn.
+
 **Hóa đơn**: `UNPAID` → `PAID` (thanh toán) · `UNPAID` → `VOID` (ADMIN hủy, có lý do). `PAID` là cuối.
 
 **Ca làm việc**: `OPEN` → `CANCELLED` (ADMIN, chỉ khi ca chưa bắt đầu: ca đang diễn ra có thể đã khám xong vài người) — phát `doctor.shift-cancelled`, appointment-service hủy các lịch

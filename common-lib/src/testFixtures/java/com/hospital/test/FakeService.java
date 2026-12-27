@@ -16,6 +16,7 @@ public class FakeService {
     private final HttpServer server;
     private volatile boolean down;
     private volatile String lastAuthorization;
+    private volatile String lastQuery;
 
     public FakeService() {
         try {
@@ -26,7 +27,9 @@ public class FakeService {
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.createContext("/", exchange -> {
             lastAuthorization = exchange.getRequestHeaders().getFirst("Authorization");
-            String body = answers.get(exchange.getRequestURI().getPath());
+            lastQuery = String.valueOf(exchange.getRequestURI().getQuery());
+            String path = exchange.getRequestURI().getPath();
+            String body = answers.getOrDefault(path + "?" + lastQuery, answers.get(path));
             byte[] bytes = String.valueOf(body).getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(down ? 503 : body == null ? 404 : 200, bytes.length);
@@ -44,8 +47,17 @@ public class FakeService {
         answers.put(path, json);
     }
 
+    /** Chỉ trả lời khi đúng cả tham số; sai tham số là 404. */
+    public void answer(String path, String query, String json) {
+        answers.put(path + "?" + query, json);
+    }
+
     public void down(boolean value) {
         down = value;
+    }
+
+    public String lastQuery() {
+        return lastQuery;
     }
 
     public String lastAuthorization() {

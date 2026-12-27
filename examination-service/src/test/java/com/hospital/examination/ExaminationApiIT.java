@@ -88,6 +88,7 @@ class ExaminationApiIT extends ServiceIT {
     void lichCuaBacSiKhacThiNhuKhongTonTai() {
         UUID appointmentId = appointment("CONFIRMED");
         var stranger = post("/api/v1/examinations", token(doctor, UUID.randomUUID()), request(appointmentId));
+        assertThat(APPOINTMENTS.lastQuery()).as("hỏi bằng danh tính trong token").doesNotContain(doctorId.toString());
         var missing = post("/api/v1/examinations", token(doctor, doctorId), request(UUID.randomUUID()));
         assertThat(stranger.status()).isEqualTo(404);
         assertThat(stranger.text("/message")).isEqualTo(missing.text("/message"));
@@ -158,7 +159,7 @@ class ExaminationApiIT extends ServiceIT {
 
     private UUID appointment(String status) {
         UUID id = UUID.randomUUID();
-        APPOINTMENTS.answer("/internal/appointments/" + id, json.writeValueAsString(Map.of("id", id, "patientId", patientId,
+        APPOINTMENTS.answer("/internal/appointments/" + id + "/start-examination", "doctorId=" + doctorId, json.writeValueAsString(Map.of("id", id, "patientId", patientId,
                 "patientName", "Bệnh nhân Giả", "doctorId", doctorId, "doctorName", "Bác sĩ Giả",
                 "startAt", "2027-01-11T02:00:00Z", "status", status)));
         return id;

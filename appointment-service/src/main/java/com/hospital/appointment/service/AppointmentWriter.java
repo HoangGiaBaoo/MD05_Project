@@ -3,6 +3,7 @@ package com.hospital.appointment.service;
 import com.hospital.appointment.client.DoctorClient;
 import com.hospital.appointment.client.PatientClient;
 import com.hospital.appointment.dto.AppointmentResponse;
+import com.hospital.appointment.dto.AppointmentSummary;
 import com.hospital.appointment.entity.Appointment;
 import com.hospital.appointment.entity.AppointmentHistory;
 import com.hospital.appointment.entity.AppointmentStatus;
@@ -123,11 +124,20 @@ public class AppointmentWriter {
     public void cancelForShift(UUID doctorId, Instant from, Instant to, Instant cancelledAt) {
         var affected = appointments.findInRangeForUpdate(doctorId, from, to, cancelledAt,
                 List.of(AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED));
+        affected.removeIf(Appointment::isExaminationStarted);     // khám sớm, trước giờ của ca: đã có kết quả thì không hủy nữa
         for (var a : affected) {
             a.cancel("Bác sĩ hủy ca làm việc");
             publish("appointment.cancelled", a, null);
         }
         log.info("Appointments cancelled with shift doctorId={} count={}", doctorId, affected.size());
+    }
+
+    /** examination-service gọi ngay trước khi lưu kết quả. Lịch không ở trạng thái khám được thì trả nguyên trạng để bên đó báo lỗi. */
+    @Transactional
+    public AppointmentSummary startExamination(UUID id, UUID doctorId) {
+        var a = lock(new CurrentUser(doctorId, "DOCTOR"), id);
+        a.startExamination(clock.instant());
+        return AppointmentSummary.of(a);
     }
 
     /** Event examination.completed đã tới. Không phát event tiếp: notification-service nghe thẳng event đó. */

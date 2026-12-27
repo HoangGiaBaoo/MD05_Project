@@ -81,6 +81,22 @@ class AppointmentStatusTest {
         assertInvalid(() -> a.cancel("đổi ý"));
     }
 
+    /** Từ lúc bác sĩ bắt đầu ghi kết quả tới lúc event báo khám xong tới nơi, lịch vẫn là CONFIRMED nhưng không đổi được nữa. */
+    @Test
+    void dangGhiKetQuaThiChiConDiToiDaKham() {
+        var a = booked();
+        a.startExamination(BEFORE);
+        assertThat(a.isExaminationStarted()).as("chưa xác nhận thì không giữ").isFalse();
+        a.confirm(BEFORE);
+        a.startExamination(BEFORE);
+        assertInvalid(() -> a.cancel("đổi ý"));
+        assertInvalid(() -> a.reschedule(START.plusSeconds(1800), START.plusSeconds(3600), BEFORE));
+        assertInvalid(() -> a.markNoShow(AFTER));
+        assertThat(a.getStartAt()).isEqualTo(START);
+        a.complete();
+        assertThat(a.getStatus()).isEqualTo(COMPLETED);
+    }
+
     private static Appointment booked() {
         return Appointment.book(UUID.randomUUID(), "Bệnh nhân", UUID.randomUUID(), "Bác sĩ", START, START.plusSeconds(1800), BEFORE);
     }
