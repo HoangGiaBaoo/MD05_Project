@@ -4,12 +4,13 @@ Kế thừa cách làm đã chạy thật ở CDTH-QLTT (GitHub Actions → GHCR
 lùi phiên bản khi hai lần deploy chồng nhau) và thiết kế lại cho nhiều service: ma trận image, quét Trivy, smoke test,
 **rollback tự động**, tách stack giám sát.
 
-> Đã có thật: §3 CI, §4 image, §5 CD, §6 compose. Còn lại là thiết kế; viết xong mục nào thì sửa mục đó cho khớp.
+> Mọi mục dưới đây đều có thật trong repo. Riêng stack giám sát (§7, §8) mới chạy trên máy diễn tập, chưa bật trên server.
 
 ## 1. Tổng quan
 
 ```
 nhánh feat/* ─► Pull Request ─┬─ quality           checkstyle + unit test + JaCoCo
+                              ├─ deploy-config     shellcheck, compose, promtool, amtool, Fluent Bit --dry-run
                               ├─ integration-test  Testcontainers: PostgreSQL + Kafka thật
                               └─ images (ma trận theo service)  docker build → Trivy        (KHÔNG push)
                                      ▼
@@ -21,6 +22,7 @@ push main ───► như trên ─► images: build → Trivy → push GHCR t
                                        ghi nhớ bản đang chạy → pull → up -d --wait → smoke-test.sh
                                        ├─ đạt   → ghi .release
                                        └─ hỏng  → quay về bản cũ → smoke test lại → job ĐỎ
+                                observability.sh → cập nhật stack giám sát → smoke-observability.sh
 workflow_dispatch rollback.yml (nhập SHA) ─► deploy.sh <sha cũ>
 ```
 
@@ -35,10 +37,13 @@ Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh)
 |---|---|---|
 | `quality` | `./gradlew checkstyleMain test jacocoTestReport` | Luôn upload báo cáo test + JaCoCo làm artifact (`if: always()`) |
 | `integration-test` | ma trận theo module: `./gradlew :<module>:integrationTest` | Mỗi module một runner, có sẵn Docker cho Testcontainers; upload báo cáo. Job `quality` kiểm module nào cũng có trong ma trận |
-| `images` | ma trận theo service đã có: build (`load: true`) → Trivy → push | `needs` hai job trên. Chỉ push khi là `main`; SHA đã có image thì không ghi đè |
-| `ci-ok` | Đỏ nếu một trong ba job trên không thành công | Check duy nhất branch protection yêu cầu: mỗi service trong ma trận là một check riêng, thêm service mà quên khai báo là hở |
+| `deploy-config` | ShellCheck, `docker compose config`, `promtool check config` và `test rules`, `amtool check-config`, Fluent Bit `--dry-run` | File cấu hình không có compiler nào soát. Kiểm bằng đúng phiên bản image sẽ chạy |
+| `images` | ma trận theo service đã có: build (`load: true`) → Trivy → push | `needs: quality, integration-test`. Chỉ push khi là `main`; SHA đã có image thì không ghi đè |
+| `ci-ok` | Đỏ nếu một trong các job trên không thành công | Check duy nhất branch protection yêu cầu: mỗi service trong ma trận là một check riêng, thêm service mà quên khai báo là hở |
 | `deploy` | §5 | Chỉ `main`; nhóm `deploy-production`, không hủy lượt đang chạy, `queue: max` để không mất lượt đang chờ |
 
+- `rehearsal.yml` (chạy khi PR đổi `deploy/**`, hoặc bấm tay): dựng cả hệ thống và stack giám sát trên một máy sạch bằng chính các script của server,
+  giết `billing-service` rồi chờ cảnh báo và tin khôi phục. Máy dev không đủ RAM cho Elasticsearch. Không bắt buộc để merge.
 - PR: push mới hủy lượt cũ. `main`: mỗi commit một nhóm `concurrency`, để merge liên tiếp không làm mất image của commit ở giữa.
 - `permissions: contents: read` ở đầu file; chỉ job `images` có `packages: write`.
 - **Quét trước khi push, và push đúng image đã quét** (build một lần, không build lại để push).
@@ -67,7 +72,7 @@ Quy tắc nhánh và commit (Conventional Commits, squash merge, PR phải xanh)
 
 | File | Nguồn |
 |---|---|
-| `docker-compose.yml`, `deploy.sh`, `smoke-test.sh`, `postgres/` (GĐ 6 thêm `docker-compose.observability.yml`) | CI chép từ `deploy/` vào `incoming/`; `deploy.sh` giữ khóa và kéo đủ image rồi mới đưa vào dùng. Sửa trong repo, không sửa trên server |
+| `docker-compose.yml`, `docker-compose.observability.yml`, các script, `postgres/`, `prometheus/`, `grafana/`… | CI chép từ `deploy/` vào `incoming/`; `deploy.sh` giữ khóa và kéo đủ image rồi mới đưa vào dùng. Sửa trong repo, không sửa trên server |
 | `.env` | Sinh **trên server**, quyền 600, không có trong repo hay GitHub: mật khẩu từng DB, `JWT_SECRET`, `DEMO_PASSWORD`, tài khoản smoke test, Grafana |
 | `.release` | SHA đang chạy tốt gần nhất — chỉ ghi **sau khi** smoke test đạt |
 | `.releases/<sha>/` | Compose và smoke test của từng bản đã chạy tốt, dùng khi quay về. Lỗi có thể nằm trong chính compose mới; còn smoke test mới thì đòi cả service mà bản cũ chưa có |
@@ -92,6 +97,16 @@ lần chạy, đi qua stdin, nằm trong thư mục tạm và bị xóa khi scri
    Bước này chạy nốt cả khi SSH đứt, bấm Cancel hay không ghi được nhật ký.
 
 Trước khi deploy, workflow so SHA với `.release`: server đang chạy bản mới hơn (là con cháu của commit này) thì bỏ qua.
+
+### `observability.sh` làm gì
+
+Chạy sau `deploy.sh`, cập nhật stack giám sát. Hỏng ở đây thì job đỏ nhưng ứng dụng vẫn đang chạy bản mới, không lùi.
+
+1. Thiếu image mà đĩa còn dưới 10 GB ⇒ dừng. Kéo tới lúc đầy đĩa thì PostgreSQL và Kafka của ứng dụng cũng hết chỗ ghi.
+2. Bật Elasticsearch, nạp mẫu chỉ mục **trước khi** Fluent Bit gửi dòng log đầu tiên. Sau đó bật phần còn lại.
+3. Gửi `SIGHUP` cho Prometheus, Alertmanager, Fluent Bit để nạp cấu hình mới mà không khởi động lại; Grafana tự đọc lại dashboard. Nạp data view vào Kibana.
+4. `smoke-observability.sh`: đủ 10 nguồn số liệu, có quy tắc cảnh báo, có dashboard, và **một request thật truy vết được trong Elasticsearch** qua web →
+   gateway → appointment → doctor. Container healthy mà không có dữ liệu thì cũng như không.
 
 ### Rollback và database
 
@@ -119,16 +134,17 @@ commit hỏng nên sẽ đưa nó trở lại.
 | Container `unhealthy` | Tự lùi, 65 giây từ lúc bắt đầu tới lúc bản cũ chạy lại |
 | Mọi container healthy nhưng smoke test hỏng | Tự lùi, smoke test cũng về bản cũ |
 | Container `unhealthy`, SSH bị cắt sau 8 giây và không ghi được `releases.log` | Script tự chạy nốt và lùi về bản cũ |
+| Workflow *Rollback* bấm trên GitHub, 27/12/2026 | Lùi một bản 3 phút 48 giây, tiến lại 3 phút 58 giây. Đủ 9 container đúng bản, smoke test đạt cả hai lần ([lùi](https://github.com/HoangGiaBaoo/MD05_Project/actions/runs/52095203817), [tiến](https://github.com/HoangGiaBaoo/MD05_Project/actions/runs/52095677510)) |
 
-Mỗi service chỉ chạy một container nên deploy không phải zero-downtime. Thời gian không đăng nhập được, hỏi server 2 giây một lần, 27/12/2026:
+Mỗi service chỉ chạy một container nên deploy không phải zero-downtime. Đo trên server, hỏi từng service mỗi giây trong lúc triển khai, 27/12/2026:
 
-| Số service | Mỗi service khởi động | Gián đoạn |
-|---|---|---|
-| 6 (thêm billing) | 113–121 giây | 132 giây |
-| 7 (thêm notification) | 130–139 giây | 154 giây |
+| Cách thay | Mỗi chức năng gián đoạn |
+|---|---|
+| Cả loạt, 7 service cùng khởi động | 154 giây, mọi chức năng cùng lúc |
+| Lần lượt từng service (đang dùng) | 33–41 giây: 12 giây chung khi thay gateway, 20–27 giây khi thay chính service đó |
 
-Càng nhiều service cùng khởi động trên 2 vCPU thì mỗi cái càng chậm. Vì vậy `start-period` của healthcheck là 180 giây. Muốn ngắn lại thì thay lần
-lượt từng service thay vì cả loạt.
+Cả lượt triển khai mất 5 phút. Không service nào chết quá 1 phút nên cảnh báo `ServiceDown` không kêu oan. `start-period` của healthcheck vẫn để 180
+giây: khi cả máy khởi động lại thì mọi service vẫn lên cùng lúc.
 
 ## 6. Docker Compose
 
@@ -153,25 +169,36 @@ Hai stack tách nhau, để deploy ứng dụng không khởi động lại ph�
 
 | Nguồn | Scrape |
 |---|---|
-| 7 service | `http://<service>:<cổng>/actuator/prometheus` |
+| 7 service | `http://<service>:<cổng>/actuator/prometheus`, 15 giây một lần |
 | api-gateway | cổng quản trị `:8090`, không publish |
 | Kafka | kafka-exporter `:9308` — độ trễ của từng consumer group, vẫn đo được khi chính service nhận đã chết |
 | Máy chủ | node-exporter |
 
-- Mỗi service gắn tag `application` = `spring.application.name`.
-- Dashboard nạp tự động từ `deploy/grafana/`: **Tổng quan** (service up/down, request/s, tỷ lệ lỗi 5xx, p95, CPU/RAM máy) và
+- Nhãn `application` = tên service, do Prometheus gắn theo địa chỉ nên service chết vẫn còn nhãn.
+- Request tới `/actuator` không tính vào tỷ lệ lỗi và p95: healthcheck gọi liên tục, tính vào là làm loãng số liệu của người dùng.
+- Dashboard nạp tự động từ `deploy/grafana/`: **Tổng quan** (service sống/chết theo thời gian, request/s, tỷ lệ lỗi 5xx, p95, đặt lịch, event tồn đọng, CPU/RAM/đĩa) và
   **Theo service** (biến `$application`: JVM heap, GC, thread, HTTP theo URI, pool kết nối DB, circuit breaker).
 - Metric nghiệp vụ: `appointments_booked_total`, `appointments_slot_conflict_total`, `outbox_pending_events`.
 
 | Cảnh báo | Điều kiện |
 |---|---|
-| `ServiceDown` | `up == 0` trong 1 phút |
+| `ServiceDown` | `up == 0` trong 1 phút, gồm cả hai exporter |
 | `HighErrorRate` | 5xx > 5% tổng request trong 2 phút |
 | `EventDeadLettered` | `increase(events_dead_lettered_total[5m]) > 0` |
 | `ConsumerLagging` | `kafka_consumergroup_lag > 20` trong 2 phút |
 | `OutboxStuck` | `outbox_pending_events > 20` trong 2 phút |
+| `DiskAlmostFull` | đĩa dùng trên 85% trong 5 phút. Đầy 95% thì Elasticsearch chuyển sang chỉ đọc, log ngừng vào mà không báo lỗi ở đâu |
 
-Alertmanager gửi về Discord webhook (URL là bí mật, nằm trong `.env`).
+Quy tắc cảnh báo có test (`deploy/prometheus/alerts.test.yml`): dựng số liệu giả, kiểm cảnh báo bật đúng lúc và không bật oan.
+
+Alertmanager gửi về Discord webhook (URL là bí mật, nằm trong `.env`). Có tin cả lúc bắt đầu lẫn lúc khôi phục.
+
+Xem từ máy mình, mật khẩu Grafana là `GRAFANA_ADMIN_PASSWORD` trong `.env` trên server:
+
+```bash
+ssh -L 3000:localhost:3000 -L 5601:localhost:5601 -L 9090:localhost:9090 -L 9093:localhost:9093 deploy@<server>
+# Grafana http://localhost:3000 · Kibana :5601 · Prometheus :9090 · Alertmanager :9093
+```
 
 ## 8. Logging
 
@@ -179,11 +206,14 @@ Alertmanager gửi về Discord webhook (URL là bí mật, nằm trong `.env`).
   Stack trace cắt ở 8 KB, nguyên nhân gốc đứng đầu: Docker cắt đôi dòng dài hơn 16 KB, nửa dòng thì không còn là JSON.
 - Gateway và mỗi service ghi một dòng `access` cho mỗi request (đường dẫn, mã trả về, thời gian; không có query string). Service chỉ đọc dữ liệu
   không có dòng log nghiệp vụ nào, thiếu dòng này thì chuỗi truy vết đứt ở đó. `/actuator` không ghi: Docker và Prometheus hỏi liên tục.
-- Fluent Bit đọc file log của Docker, tách JSON, đẩy vào Elasticsearch chỉ mục `hospital-logs-YYYY.MM.DD`; dòng không phải JSON vẫn giữ nguyên văn.
+- Fluent Bit đọc file log của Docker, tách JSON, đẩy vào Elasticsearch chỉ mục `hospital-logs-YYYY.MM.DD`. Chỉ lấy container của project `hospital`.
+- PostgreSQL, Kafka, nginx ghi chữ thường: `normalize.lua` đưa về cùng bộ trường (tên service lấy từ nhãn của Docker, mức lỗi đoán theo từ khóa,
+  mã truy vết lấy ở cuối dòng của nginx). Không làm vậy thì trường `log` vừa là chữ vừa là object, Elasticsearch từ chối một trong hai loại.
+- Elasticsearch chết thì Fluent Bit gửi lại trong khoảng nửa giờ rồi mới bỏ; gửi lại không sinh dòng trùng.
 - Trường chuẩn: `@timestamp` · `service.name` · `log.level` · `correlationId` · `message`.
 - Correlation ID: gateway sinh → header `X-Correlation-Id` → MDC → Feign header → header message Kafka → MDC bên nhận. Trả lại cho client trong header và thân lỗi.
-- Docker giới hạn log `max-size: 10m`, `max-file: 3`. Chỉ mục giữ 7 ngày.
-- Kibana: data view `hospital-logs-*`; truy vấn mẫu `correlationId : "…"`, `service.name : "billing-service" and log.level : "ERROR"`.
+- Docker giới hạn log `max-size: 10m`, `max-file: 3`. Chỉ mục tự xóa sau 7 ngày (ILM).
+- Kibana › Discover › Open có sẵn hai câu tìm kiếm: *Truy vết một request*, *Lỗi và cảnh báo của mọi service*. Truy vấn mẫu `correlationId : "…"`, `service.name : "billing-service" and log.level : "ERROR"`.
 - **Không log**: token, mật khẩu, nội dung khám, tên, SĐT, email. Chỉ ghi ID.
 
 ## 9. Máy chủ
@@ -195,13 +225,13 @@ VPS Ubuntu 24.04, **2 vCPU / 6 GB RAM / 40 GB đĩa**, 2 GB swap — chính là 
 | 7 service × ~300 MB | ~2,1 GB | đo trên VPS vài phút sau khi khởi động, 27/12/2026; sau 17.000 request thì ~310 MB |
 | Kafka 374 · gateway 153 · web 4 · PostgreSQL 134 MB | ~0,7 GB | đo cùng lúc, đủ 7 database |
 | Hệ điều hành + Docker | ~0,65 GB | đo trên VPS, 27/12/2026 |
-| Elasticsearch, Kibana | ~1,5–1,9 GB | **chưa đo**, `mem_limit` 1000 và 900 MB |
-| Prometheus, Grafana, Alertmanager, Fluent Bit, 2 exporter | ~0,5 GB | **chưa đo** |
-| **Tổng** | **~5,4–5,8 GB** trên 5,8 GB | vừa khít |
+| Elasticsearch 920 · Kibana 860 MB | ~1,75 GB | đo trên runner của GitHub, 27/12/2026. Heap của Kibana dưới 700 MB thì không khởi động được |
+| Grafana 280 · Prometheus 75 · Alertmanager, Fluent Bit, 2 exporter 65 MB | ~0,4 GB | đo cùng lúc, 7 phút sau khi bật |
+| **Tổng** | **~5,6 GB** trên 5,8 GB | sát, có thêm 2 GB swap |
 
 - **QLTT và torano phải dừng** vì cùng giữ cổng 80. Đã dừng cả hai, cùng `nginx-8080`, `nginx-8081`, ngày 26/12/2026; dữ liệu còn nguyên trong volume.
   Bật lại: `cd ~/qltt` hoặc `cd ~/torano` rồi `docker compose start`. Push lên `main` của một trong hai repo đó sẽ tự bật nó lại và chiếm cổng 80.
-- Trước GĐ 6 máy còn trống 2,5 GB RAM (27/12/2026), phần giám sát và log cần 2,0–2,4 GB. Đo lại ở GĐ 6. Vẫn chật thì tắt Kibana khi không dùng (`docker compose stop kibana`): log vẫn được gom, bật lại là tra được.
+- Trước GĐ 6 máy còn trống 2,5 GB RAM (27/12/2026), phần giám sát và log cần khoảng 2,2 GB. Chật thì tắt Kibana khi không dùng (`docker compose stop kibana`): log vẫn được gom, bật lại là tra được.
 - **Mở rộng đĩa trước**: ổ 40 GB nhưng phân vùng mới 20 GB, còn trống 4,5 GB (26/12/2026), không đủ cho image của Elasticsearch, Kibana và các bản để rollback.
   `sda2` là phân vùng cuối nên mở được khi máy đang chạy: `sudo growpart /dev/sda 2` rồi `sudo resize2fs /dev/sda2`. Chụp snapshot trước.
 

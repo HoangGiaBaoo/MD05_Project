@@ -1,0 +1,105 @@
+# Diễn tập trên một máy sạch: dựng cả hệ thống và stack giám sát bằng chính các script chạy trên server, rồi giết một service xem có
+# báo động không. Máy dev không đủ RAM cho Elasticsearch, và không ai muốn thử lần đầu trên server thật.
+name: Rehearsal
+
+on:
+  pull_request:
+    paths: ['deploy/**', '.github/workflows/rehearsal.yml']   # không phải check bắt buộc nên lọc theo đường dẫn được
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      WEBHOOK_LOG: /tmp/webhook.log
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - name: Chuẩn bị ~/hospital như trên server
+        run: |
+          mkdir -p ~/hospital/incoming && cp -r deploy/* ~/hospital/incoming/
+          bash scripts/tao-env.sh      # mật khẩu ngẫu nhiên, mất theo máy này
+          password="$(sed -n 's/^DEMO_PASSWORD=//p' .env)"
+          {
+            sed 's|^DISCORD_WEBHOOK_URL=$|&http://172.17.0.1:8099|' .env      # máy giả làm Discord, xem bước dưới
+            printf 'SMOKE_EMAIL=benhnhan01@example.com\nSMOKE_PASSWORD=%s\n' "$password"
+          } > ~/hospital/.env
+      - name: Triển khai bản mới nhất đã có image
+        run: |
+          for sha in $(git log -30 --format=%H origin/main); do      # commit chỉ đổi tài liệu thì không có image
+            docker manifest inspect "ghcr.io/hoanggiabaoo/hospital-web:$sha" >/dev/null 2>&1 && break
+          done
+          # Trong lúc các service khởi động thì kéo sẵn image giám sát.
+          docker compose --env-file ~/hospital/.env -f deploy/docker-compose.observability.yml pull --quiet & pull=$!
+          bash ~/hospital/incoming/deploy.sh "$sha"
+          wait "$pull"
+      - name: Bật stack giám sát
+        run: bash ~/hospital/observability.sh
+      - name: Chạy lại lần nữa không được tạo lại container nào
+        run: |
+          ids() { docker ps -q --no-trunc --filter label=com.docker.compose.project=hospital-observability | sort; }
+          before="$(ids)"; bash ~/hospital/observability.sh; [ "$before" = "$(ids)" ]
+      - name: Tạo tải demo, số lịch đặt được và bị chặn phải lên dashboard
+        run: |
+          DEMO_PASSWORD="$(sed -n 's/^DEMO_PASSWORD=//p' .env)" bash scripts/demo-tai.sh http://localhost | tee /tmp/demo.txt
+          [ "$(grep -c '201.*409\|409.*201' /tmp/demo.txt)" = 5 ]      # khung giờ nào cũng đúng một người được
+          # Hỏi Prometheus bằng chính câu truy vấn của dashboard: từng có lúc bộ đếm là 5 mà ô trên Grafana vẫn ghi 0.
+          python3 - <<'PY'
+          import json, sys, time, urllib.parse, urllib.request
+          panels = json.load(open("deploy/grafana/dashboards/tong-quan.json"))["panels"]
+          queries = [t["expr"] for p in panels for t in p.get("targets", []) if "appointments_" in t["expr"]]
+          assert len(queries) == 3, queries
+          def value(q):
+              url = "http://localhost:9090/api/v1/query?" + urllib.parse.urlencode({"query": q})
+              result = json.load(urllib.request.urlopen(url, timeout=5))["data"]["result"]
+              return float(result[0]["value"][1]) if result else 0
+          for _ in range(20):
+              seen = {q: value(q) for q in queries}
+              if all(v > 0 for v in seen.values()): break
+              time.sleep(3)
+          for q, v in seen.items(): print(f"{v:8.2f}  {q}")
+          sys.exit(any(v <= 0 for v in seen.values()))
+          PY
+      - name: Giết billing-service, cảnh báo phải tới nơi nhận; bật lại, phải có tin đã khôi phục
+        run: |
+          python3 - <<'PY' &
+          import http.server, os
+          class Discord(http.server.BaseHTTPRequestHandler):
+              def do_POST(self):
+                  body = self.rfile.read(int(self.headers["Content-Length"]))
+                  with open(os.environ["WEBHOOK_LOG"], "ab") as f: f.write(body + b"\n")
+                  self.send_response(204); self.end_headers()
+          http.server.HTTPServer(("0.0.0.0", 8099), Discord).serve_forever()
+          PY
+          touch "$WEBHOOK_LOG"
+          wait_for() { for _ in $(seq 60); do grep -q "$1" "$WEBHOOK_LOG" && { echo "Đã nhận: $1 sau ${SECONDS}s"; return; }; sleep 3; done; echo "::error::Không nhận được: $1"; return 1; }
+          docker stop hospital-billing-service-1 >/dev/null
+          wait_for "billing-service không phản hồi"
+          docker start hospital-billing-service-1 >/dev/null
+          wait_for "Đã khôi phục: ServiceDown"
+      - name: RAM, đĩa và log bị từ chối
+        if: always()
+        run: |
+          {
+            echo '```'
+            docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}'
+            docker system df
+            echo '--- Fluent Bit'; docker logs hospital-observability-fluent-bit-1 2>&1 | grep -iE 'error|warn' | cut -c1-300 | tail -20
+            echo '--- Tin nhắn đã gửi'; cat "$WEBHOOK_LOG"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Trạng thái container khi hỏng
+        if: failure()
+        run: |
+          docker ps -a --format 'table {{.Names}}\t{{.Status}}'
+          for c in prometheus alertmanager grafana kafka-exporter elasticsearch kibana fluent-bit; do
+            echo "=== $c"; docker logs --tail 25 "hospital-observability-$c-1" 2>&1 | cut -c1-400
+          done

@@ -61,6 +61,28 @@ jobs:
           name: integration-test-report-${{ matrix.module }}
           path: '**/build/reports/tests/integrationTest/**'
 
+  # Những file này không có compiler nào soát: sai thì tới lúc lên server mới biết.
+  deploy-config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Script và compose
+        run: |
+          shellcheck -S warning deploy/*.sh deploy/postgres/*.sh scripts/*.sh
+          bash scripts/tao-env.sh
+          sed -i 's|^DISCORD_WEBHOOK_URL=$|&http://localhost|' .env
+          for f in deploy/docker-compose*.yml; do IMAGE_TAG=x docker compose --env-file .env -f "$f" config -q; done
+      - name: Prometheus, Alertmanager, Fluent Bit (kiểm bằng đúng phiên bản sẽ chạy)
+        run: |
+          image() { sed -n "s|^ *image: \($1:.*\)|\1|p" deploy/docker-compose.observability.yml; }
+          run() { docker run --rm -v "$PWD/deploy/$1:/cfg:ro" -w /cfg --entrypoint "$2" "$(image "$3")" "${@:4}"; }
+          run prometheus promtool prom/prometheus check config prometheus.yml
+          run prometheus promtool prom/prometheus test rules alerts.test.yml
+          run alertmanager amtool prom/alertmanager check-config alertmanager.yml
+          docker run --rm -v "$PWD/deploy/fluent-bit:/fluent-bit/etc:ro" "$(image fluent/fluent-bit)" \
+            /fluent-bit/bin/fluent-bit -c /fluent-bit/etc/fluent-bit.yaml --dry-run
+
   images:
     needs: [quality, integration-test]
     runs-on: ubuntu-latest
@@ -140,7 +162,7 @@ jobs:
   # Check duy nhất mà branch protection yêu cầu: thêm service vào ma trận thì không phải sửa cài đặt trên GitHub.
   ci-ok:
     if: always()   # thiếu dòng này thì job bị bỏ qua khi có job hỏng, mà GitHub coi "bỏ qua" là đạt
-    needs: [quality, integration-test, images]
+    needs: [quality, integration-test, deploy-config, images]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -148,14 +170,14 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
-          echo "quality, integration-test, images: $RESULTS"
-          [ "$RESULTS" = "success success success" ]
+          echo "quality, integration-test, deploy-config, images: $RESULTS"
+          [ "$RESULTS" = "success success success success" ]
 
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: images
+    needs: [deploy-config, images]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     permissions:
       contents: read
       packages: read
@@ -196,3 +218,6 @@ jobs:
           ssh server 'rm -rf hospital/incoming && mkdir -p hospital/incoming'
           scp -qr deploy/* server:hospital/incoming/
           printf '%s' "$GHCR_TOKEN" | ssh server "bash hospital/incoming/deploy.sh $GITHUB_SHA $GITHUB_ACTOR"
+      - name: Cập nhật stack giám sát (hỏng ở đây thì ứng dụng vẫn đang chạy bản mới)
+        if: steps.check.outputs.skip != 'true'
+        run: ssh server 'bash hospital/observability.sh'

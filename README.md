@@ -18,7 +18,7 @@ Docker Compose · GitHub Actions, Trivy, GHCR · Prometheus, Grafana · Elastics
 | `billing-service` | Chạy được: tự lập hóa đơn sau khi khám, thanh toán mô phỏng, hủy hóa đơn, bảng giá |
 | `notification-service` | Chạy được: báo cho bệnh nhân và bác sĩ khi lịch hẹn, kết quả khám, hóa đơn có thay đổi |
 | CI/CD: kiểm thử, build image, quét Trivy, đẩy lên GHCR, triển khai, tự rollback | Chạy thật: `.github/workflows/ci-cd.yml`, `rollback.yml` |
-| Giám sát, log tập trung | Đã thiết kế, chưa bật |
+| Giám sát (Prometheus, Grafana, Alertmanager) và log tập trung (Fluent Bit, Elasticsearch, Kibana) | Chạy thật: `deploy/docker-compose.observability.yml` |
 
 Kế hoạch và tiến độ: [docs/04-ke-hoach.md](docs/04-ke-hoach.md), [docs/TIEN-DO.md](docs/TIEN-DO.md).
 
@@ -79,11 +79,26 @@ Dựng server mới:
 1. Ubuntu có Docker, user `deploy` trong nhóm `docker`, tường lửa mở cổng 22 và 80.
 2. Tạo cặp khóa SSH riêng, thêm khóa công khai vào `~deploy/.ssh/authorized_keys`, đứng sau từ `restrict`.
 3. Tạo `~/hospital/.env` từ `.env.example`, quyền 600.
+   Phải điền `DISCORD_WEBHOOK_URL` (Discord › cài đặt kênh › Integrations › Webhooks), thiếu thì stack giám sát không bật.
 4. GitHub: environment `production` chỉ cho nhánh `main`, đặt secret `DEPLOY_SSH_KEY` trong đó; thêm biến `DEPLOY_HOST`.
 5. Đối chiếu dấu vân tay rồi ghi khóa host vào `deploy/known_hosts`.
 6. Triển khai xong lần đầu thì đăng ký một tài khoản bệnh nhân riêng cho smoke test, ghi `SMOKE_EMAIL`, `SMOKE_PASSWORD` vào `.env`.
 
-Chi tiết: [docs/03-devops.md](docs/03-devops.md) §5, §9.
+Cần 6 GB RAM và 40 GB đĩa. Chi tiết: [docs/03-devops.md](docs/03-devops.md) §5, §9.
+
+## Giám sát và log
+
+Không cổng nào của phần này mở ra Internet, xem qua SSH tunnel:
+
+```bash
+ssh -L 3000:localhost:3000 -L 5601:localhost:5601 -L 9090:localhost:9090 -L 9093:localhost:9093 deploy@<server>
+```
+
+| Muốn biết | Mở |
+|---|---|
+| Service nào chết, lỗi bao nhiêu, chậm tới đâu | Grafana <http://localhost:3000>, dashboard *Tổng quan* rồi *Theo service*. Tài khoản `admin`, mật khẩu là `GRAFANA_ADMIN_PASSWORD` trong `.env` của server |
+| Một request đã đi qua đâu | Kibana <http://localhost:5601> › Discover › Open › *Truy vết một request*, gõ `correlationId : "<mã>"`. Mã nằm ở header `X-Correlation-Id` và trong thông báo lỗi |
+| Cảnh báo nào đang bật | Alertmanager <http://localhost:9093>, và tin nhắn trên Discord |
 
 ## Khi gặp lỗi
 
@@ -92,7 +107,8 @@ Chi tiết: [docs/03-devops.md](docs/03-devops.md) §5, §9.
 | `Could not resolve placeholder 'JWT_SECRET'` | Chưa có `.env`: chạy `bash scripts/tao-env.sh` |
 | `password authentication failed for user "identity"` | Database được tạo với mật khẩu cũ. Xóa dữ liệu dev rồi tạo lại: `docker compose down -v && docker compose up -d` |
 | Web báo *Chức năng này tạm thời gián đoạn* | Service phía sau chưa chạy hoặc đang khởi động |
-| Có mã truy vết trong thông báo lỗi | Tìm mã đó trong log của gateway và service, nó xuất hiện ở mọi nơi request đi qua |
+| Có mã truy vết trong thông báo lỗi | Trên server: tìm bằng Kibana như trên. Máy dev: tìm trong log của gateway và service |
+| Job deploy đỏ ở bước *Cập nhật stack giám sát* | Ứng dụng vẫn đang chạy bản mới. Đọc dòng lỗi của bước đó: thường là đĩa không đủ hoặc thiếu biến trong `.env` |
 
 ## Tài liệu
 

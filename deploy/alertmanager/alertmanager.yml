@@ -1,0 +1,13 @@
+route:
+  receiver: discord
+  group_by: [alertname]
+  group_wait: 10s
+  group_interval: 1m           # mặc định 5 phút: khôi phục xong phải chờ lâu mới thấy tin "resolved"
+  repeat_interval: 1h
+receivers:
+  - name: discord
+    discord_configs:
+      - webhook_url_file: /tmp/webhook
+        send_resolved: true
+        title: '{{ if eq .Status "firing" }}🔴 Đang có sự cố{{ else }}🟢 Đã khôi phục{{ end }}: {{ .CommonLabels.alertname }}'
+        message: '{{ range .Alerts }}- {{ if eq .Status "resolved" }}Hết: {{ end }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'

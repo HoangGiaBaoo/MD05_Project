@@ -1,0 +1,113 @@
+# Stack giám sát, tách khỏi stack ứng dụng: triển khai ứng dụng không khởi động lại Prometheus hay Kibana, và khi ứng dụng chết thì vẫn
+# còn chỗ để xem vì sao. Bật bằng observability.sh, SAU stack ứng dụng (dùng chung mạng hospital-backend và hospital-data của nó).
+# Không cổng nào mở ra Internet, xem qua SSH tunnel:
+#   ssh -L 3000:localhost:3000 -L 5601:localhost:5601 -L 9090:localhost:9090 -L 9093:localhost:9093 deploy@<server>
+name: hospital-observability
+
+x-logging: &logging
+  driver: local      # KHÔNG phải json-file: để Fluent Bit không gom log của chính Elasticsearch rồi lặp vô hạn
+  options: { max-size: 10m, max-file: "3" }
+
+x-base: &base
+  restart: unless-stopped
+  logging: *logging
+  networks: [monitoring]
+
+services:
+  prometheus:
+    <<: *base
+    image: prom/prometheus:v3.17.0
+    mem_limit: 256m
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=7d, --storage.tsdb.retention.size=2GB]
+    networks: [monitoring, backend]            # backend: hỏi /actuator/prometheus của từng service
+    ports: ["127.0.0.1:9090:9090"]
+    volumes: ["./prometheus:/etc/prometheus:ro", "prometheus-data:/prometheus"]
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/-/ready"], interval: 10s, timeout: 3s, retries: 12 }
+
+  alertmanager:
+    <<: *base
+    image: prom/alertmanager:v0.35.1
+    mem_limit: 64m
+    entrypoint: ["/bin/sh", "-c"]     # Alertmanager không tự đọc biến môi trường nên ghi webhook ra file trong container
+    command: ["umask 077; printf '%s' \"$$DISCORD_WEBHOOK_URL\" > /tmp/webhook && exec /bin/alertmanager --config.file=/etc/alertmanager/alertmanager.yml --storage.path=/tmp/data"]
+    environment: { DISCORD_WEBHOOK_URL: "${DISCORD_WEBHOOK_URL:?}" }
+    ports: ["127.0.0.1:9093:9093"]
+    volumes: ["./alertmanager:/etc/alertmanager:ro"]
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9093/-/ready"], interval: 10s, timeout: 3s, retries: 12 }
+
+  grafana:
+    <<: *base
+    image: grafana/grafana:13.4.1
+    mem_limit: 400m
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"    # không tải thêm plugin lúc khởi động
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/tong-quan.json
+      GF_DATE_FORMATS_DEFAULT_TIMEZONE: Asia/Ho_Chi_Minh
+    ports: ["127.0.0.1:3000:3000"]
+    volumes: ["./grafana/provisioning:/etc/grafana/provisioning:ro", "./grafana/dashboards:/var/lib/grafana/dashboards:ro", "grafana-data:/var/lib/grafana"]
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"], interval: 10s, timeout: 3s, retries: 18 }
+
+  node-exporter:
+    <<: *base
+    image: prom/node-exporter:v1.13.1
+    mem_limit: 32m
+    command: [--path.rootfs=/host]
+    pid: host
+    volumes: ["/:/host:ro,rslave"]
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9100/"], interval: 10s, timeout: 3s, retries: 12 }
+
+  kafka-exporter:        # độ trễ của từng consumer group, đo từ phía Kafka nên vẫn có số khi service nhận đã chết
+    <<: *base
+    image: danielqsj/kafka-exporter:v1.12.0
+    mem_limit: 48m
+    command: ["--kafka.server=kafka:9092"]
+    networks: [monitoring, data]
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9308/"], interval: 10s, timeout: 3s, retries: 12 }
+
+  elasticsearch:
+    <<: *base
+    image: elasticsearch:9.6.0
+    mem_limit: 1000m
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"   # chỉ chấp nhận được vì KHÔNG publish cổng 9200
+      xpack.ml.enabled: "false"         # không dùng, tắt để bớt RAM
+      ES_JAVA_OPTS: -Xms400m -Xmx400m
+    volumes: ["es-data:/usr/share/elasticsearch/data"]
+    healthcheck: { test: ["CMD-SHELL", "curl -fs localhost:9200/_cluster/health >/dev/null"], interval: 10s, timeout: 5s, retries: 30 }
+
+  kibana:
+    <<: *base
+    image: kibana:9.6.0                 # luôn cùng phiên bản với Elasticsearch
+    mem_limit: 1100m
+    depends_on: { elasticsearch: { condition: service_healthy } }
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      NODE_OPTIONS: --max-old-space-size=700    # đã đo: 600 thì hết heap ngay lúc khởi động
+      TELEMETRY_OPTIN: "false"
+      TELEMETRY_ALLOWCHANGINGOPTINSTATUS: "false"          # hai dòng này chỉ để ẩn thông báo thừa trên giao diện
+      SECURITY_SHOWINSECURECLUSTERWARNING: "false"
+    ports: ["127.0.0.1:5601:5601"]
+    healthcheck: { test: ["CMD-SHELL", "curl -fs localhost:5601/api/status >/dev/null"], interval: 10s, timeout: 5s, retries: 30 }
+
+  fluent-bit:                           # image không có shell nên không đặt healthcheck được; smoke-observability.sh kiểm log có tới nơi
+    <<: *base
+    image: fluent/fluent-bit:5.2.2
+    mem_limit: 64m
+    depends_on: { elasticsearch: { condition: service_healthy } }
+    command: ["/fluent-bit/bin/fluent-bit", "-c", "/fluent-bit/etc/fluent-bit.yaml"]
+    volumes: ["./fluent-bit:/fluent-bit/etc:ro", "/var/lib/docker/containers:/var/lib/docker/containers:ro", "fluent-bit-state:/state"]
+
+networks:
+  monitoring:
+  backend: { external: true, name: hospital-backend }
+  data: { external: true, name: hospital-data }
+
+volumes:
+  prometheus-data:
+  grafana-data:
+  es-data:
+  fluent-bit-state:
