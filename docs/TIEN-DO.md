@@ -47,10 +47,9 @@ Giữ file này ngắn, dưới 4000 ký tự. Cập nhật: 27/12/2026.
 
 ## Việc tiếp theo
 
-1. Chụp ảnh Grafana, Kibana vào `minh-chung/`.
-2. Lần 2: đi trọn sáu kịch bản liền một mạch, vừa làm vừa nói như lúc bảo vệ.
-3. Luyện vấn đáp (`/van-dap`).
-4. **Không merge PR #3.**
+1. Lần 2: đi trọn sáu kịch bản liền một mạch, vừa làm vừa nói như lúc bảo vệ.
+2. Luyện vấn đáp (`/van-dap`).
+3. **Không merge PR #3.**
 
 ## Đang chờ
 
