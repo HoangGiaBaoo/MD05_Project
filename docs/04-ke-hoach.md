@@ -47,5 +47,5 @@ Kịch bản 5 là chỗ chứng minh được giá trị của outbox + Kafka �
 - [x] Dockerfile, Docker Compose, `.env.example` không chứa bí mật
 - [x] Workflow CI/CD + liên kết image GHCR
 - [x] Cấu hình Prometheus, Grafana, EFK
-- [ ] Báo cáo test, kết quả Trivy, minh chứng rollback ([docs/minh-chung/](minh-chung/README.md)): còn thiếu ảnh Grafana, Kibana, Discord
+- [ ] Báo cáo test, kết quả Trivy, minh chứng rollback ([docs/minh-chung/](minh-chung/README.md)): còn thiếu ảnh Grafana, Kibana
 - [x] README: cài đặt, triển khai, vận hành, xử lý lỗi

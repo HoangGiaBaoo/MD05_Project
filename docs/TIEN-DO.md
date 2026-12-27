@@ -47,7 +47,7 @@ Giữ file này ngắn, dưới 4000 ký tự. Cập nhật: 27/12/2026.
 ## Việc tiếp theo
 
 1. Kịch bản 6 bằng pipeline thật: merge PR #23, xem server tự lùi bản, revert ngay.
-2. Chụp ảnh Grafana, Kibana, tin nhắn Discord vào `minh-chung/`.
+2. Chụp ảnh Grafana, Kibana vào `minh-chung/`.
 3. Đi trọn sáu kịch bản lần thứ hai, liền một mạch.
 4. **Không merge PR #3.**
 

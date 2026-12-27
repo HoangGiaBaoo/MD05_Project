@@ -11,7 +11,7 @@ Giờ ghi trong bảng là giờ Việt Nam.
 | 2 | Merge → image → server | 12 phút 57 giây từ lúc merge tới lúc bản mới chạy trên server và qua smoke test | [ảnh](kb2-ci-cd-main.png) |
 | 3 | Metrics thay đổi | `scripts/demo-tai.sh`: 5 khung giờ, khung nào cũng đúng một người đặt được (201), một người bị chặn (409) | Grafana › Tổng quan |
 | 4 | Truy vết Correlation ID | Một mã ra log của web, gateway, appointment, patient, doctor, notification | Kibana › *Truy vết một request* |
-| 5 | Service chết | Bảng dưới | `scripts/demo-su-co.sh` |
+| 5 | Service chết | Bảng dưới | [ảnh Discord](kb5-canh-bao-discord.png), `scripts/demo-su-co.sh` |
 | 6 | Rollback | Lùi một bản 3 phút 48 giây, [tiến lại](https://github.com/HoangGiaBaoo/MD05_Project/actions/runs/52095677510) 3 phút 58 giây. Tự lùi khi bản mới hỏng: `03-devops.md` §5 | [ảnh](kb6-rollback.png) |
 
 ### Kịch bản 5: `billing-service` chết lúc bác sĩ ghi kết quả khám
