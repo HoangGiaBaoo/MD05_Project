@@ -32,7 +32,7 @@ public class EventConsumer {
     public <T> void askThenHandleOnce(ConsumerRecord<String, String> event, BiFunction<String, String, T> ask, Consumer<T> save) {
         MDC.put(CorrelationIdFilter.MDC_KEY, header(event, CorrelationIdFilter.HEADER));
         try {
-            UUID eventId = UUID.fromString(header(event, EventTopics.ID_HEADER));
+            UUID eventId = idOf(event);
             T answer = ask.apply(header(event, EventTopics.TYPE_HEADER), event.value());
             if (answer == null) return;
             tx.executeWithoutResult(status -> {
@@ -41,6 +41,11 @@ public class EventConsumer {
         } finally {
             MDC.remove(CorrelationIdFilter.MDC_KEY);
         }
+    }
+
+    /** Giống nhau ở mọi lần giao lại của cùng một event. */
+    public static UUID idOf(ConsumerRecord<?, ?> event) {
+        return UUID.fromString(header(event, EventTopics.ID_HEADER));
     }
 
     private record Event(String type, String json) {}
