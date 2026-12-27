@@ -96,6 +96,7 @@ services:
       PATIENT_SERVICE_URL: http://patient-service:8082
       DOCTOR_SERVICE_URL: http://doctor-service:8083
       APPOINTMENT_SERVICE_URL: http://appointment-service:8084
+      EXAMINATION_SERVICE_URL: http://examination-service:8085
 
   identity-service:
     <<: *service
@@ -132,6 +133,15 @@ services:
       APPOINTMENT_DB_PASSWORD: ${APPOINTMENT_DB_PASSWORD:?}
       DOCTOR_SERVICE_URL: http://doctor-service:8083
       PATIENT_SERVICE_URL: http://patient-service:8082
+
+  examination-service:
+    <<: *service
+    image: ghcr.io/hoanggiabaoo/hospital-examination-service:${IMAGE_TAG:?}
+    environment:
+      <<: *env
+      HEALTH_PORT: "8085"
+      EXAMINATION_DB_PASSWORD: ${EXAMINATION_DB_PASSWORD:?}
+      APPOINTMENT_SERVICE_URL: http://appointment-service:8084
 
 networks:
   edge:

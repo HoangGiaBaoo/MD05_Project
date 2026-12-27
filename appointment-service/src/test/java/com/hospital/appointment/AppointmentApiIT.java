@@ -16,6 +16,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -178,6 +180,85 @@ class AppointmentApiIT extends AppointmentIT {
         assertThat(status(fresh, desk)).isEqualTo("PENDING");
     }
 
+    /** Lịch đã bị hủy thì event không sửa được nó, và lỗi đó không chặn event của các lịch khác. */
+    @Test
+    void khamXongThiLichChuyenSangDaKham() {
+        String desk = token("RECEPTIONIST", UUID.randomUUID());
+        String done = book(token("PATIENT", patientId), doctorId, at("01:00")).id();
+        String cancelled = book(token("PATIENT", UUID.randomUUID()), doctorId, at("01:30")).id();
+        post("/api/v1/appointments/" + done + "/confirm", desk, null);
+        post("/api/v1/appointments/" + cancelled + "/cancel", desk, Map.of("reason", "Khách gọi điện"));
+
+        UUID sameKey = UUID.randomUUID();
+        for (String id : new String[]{cancelled, done}) {
+            var payload = Map.of("examinationId", UUID.randomUUID(), "appointmentId", id);
+            tx.executeWithoutResult(s -> outbox.append("examination.completed", sameKey, payload));
+        }
+        Awaitility.await().atMost(Duration.ofSeconds(40)).until(() -> status(done, desk).equals("COMPLETED"));
+        assertThat(status(cancelled, desk)).isEqualTo("CANCELLED");
+        assertThat(get("/api/v1/appointments/available-slots?doctorId=" + doctorId + "&date=" + DAY, desk).raw())
+                .as("khám rồi vẫn giữ khung giờ").doesNotContain(at("01:00").toString()).contains(at("01:30").toString());
+    }
+
+    @Test
+    void dangGhiKetQuaKhamThiKhongAiHuyDuocNua() {
+        String desk = token("RECEPTIONIST", UUID.randomUUID());
+        String mine = token("PATIENT", patientId);
+        String examined = book(mine, doctorId, at("01:00")).id();
+        String waiting = book(token("PATIENT", UUID.randomUUID()), doctorId, at("01:30")).id();
+        assertThat(startExamination(examined, doctorId).text("/status")).as("chưa xác nhận").isEqualTo("PENDING");
+        post("/api/v1/appointments/" + examined + "/confirm", desk, null);
+
+        assertThat(startExamination(examined, UUID.randomUUID()).status()).as("bác sĩ khác").isEqualTo(404);
+        assertThat(startExamination(examined, doctorId).text("/status")).isEqualTo("CONFIRMED");
+        assertThat(startExamination(examined, doctorId).status()).as("gọi lại vẫn được").isEqualTo(200);
+
+        String path = "/api/v1/appointments/" + examined;
+        assertThat(post(path + "/cancel", mine, Map.of("reason", "Đổi ý")).code()).isEqualTo("INVALID_STATE");
+        assertThat(post(path + "/cancel", desk, Map.of("reason", "Đổi ý")).code()).isEqualTo("INVALID_STATE");
+        assertThat(post(path + "/reschedule", mine, Map.of("startAt", at("02:00"))).code()).isEqualTo("INVALID_STATE");
+        shiftCancelled("01:00", "02:00", Instant.now());
+        Awaitility.await().atMost(Duration.ofSeconds(40)).until(() -> status(waiting, desk).equals("CANCELLED"));
+        assertThat(status(examined, desk)).isEqualTo("CONFIRMED");
+        moveStart(examined, Instant.now().minus(Duration.ofMinutes(5)));
+        assertThat(post(path + "/no-show", desk, null).code()).isEqualTo("INVALID_STATE");
+
+        tx.executeWithoutResult(s -> outbox.append("examination.completed", UUID.randomUUID(), Map.of("appointmentId", examined)));
+        Awaitility.await().atMost(Duration.ofSeconds(40)).until(() -> status(examined, desk).equals("COMPLETED"));
+    }
+
+    /** Bác sĩ ghi kết quả và lễ tân hủy cùng lúc: chỉ một bên được, không bao giờ cả hai. */
+    @Test
+    void ghiKetQuaVaHuyCungLucThiChiMotBenDuoc() throws Exception {
+        String desk = token("RECEPTIONIST", UUID.randomUUID());
+        for (String time : new String[]{"01:00", "01:30", "02:00", "02:30"}) {
+            String id = book(token("PATIENT", UUID.randomUUID()), doctorId, at(time)).id();
+            post("/api/v1/appointments/" + id + "/confirm", desk, null);
+            var go = new CountDownLatch(1);
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                var examine = pool.submit(() -> { go.await(); return startExamination(id, doctorId).text("/status"); });
+                var cancel = pool.submit(() -> { go.await(); return post("/api/v1/appointments/" + id + "/cancel", desk, Map.of("reason", "x")).status(); });
+                go.countDown();
+                assertThat(examine.get().equals("CONFIRMED")).isNotEqualTo(cancel.get() == 200);
+            }
+        }
+    }
+
+    @Test
+    void serviceKhacHoiLichHenConNguoiDungThiKhong() {
+        String mine = token("PATIENT", patientId);
+        String path = "/internal/appointments/" + book(mine, doctorId, at("01:00")).id();
+        var summary = get(path, token("SERVICE", UUID.randomUUID()));
+        assertThat(summary.body().propertyNames()).containsExactlyInAnyOrder(
+                "id", "patientId", "patientName", "doctorId", "doctorName", "startAt", "status");
+        assertThat(summary.text("/status")).isEqualTo("PENDING");
+        assertThat(get("/internal/appointments/" + ANY, token("SERVICE", UUID.randomUUID())).status()).isEqualTo(404);
+        for (String role : new String[]{"PATIENT", "DOCTOR", "RECEPTIONIST", "ADMIN"}) {
+            assertThat(get(path, token(role, patientId)).status()).as(role).isEqualTo(403);
+            assertThat(post(path + "/start-examination?doctorId=" + doctorId, token(role, doctorId), null).status()).as(role).isEqualTo(403);
+        }
+    }
+
     @Test
     void moiNguoiChiThayLichCuaMinh() {
         String mine = token("PATIENT", patientId);
@@ -218,6 +299,10 @@ class AppointmentApiIT extends AppointmentIT {
     private java.util.List<String> freeSlots(String token) {
         return get("/api/v1/appointments/available-slots?doctorId=" + doctorId + "&date=" + DAY, token)
                 .body().at("/data").valueStream().map(s -> s.at("/startAt").asString()).toList();
+    }
+
+    private Result startExamination(String id, UUID asDoctor) {
+        return post("/internal/appointments/" + id + "/start-examination?doctorId=" + asDoctor, token("SERVICE", UUID.randomUUID()), null);
     }
 
     private String status(String id, String token) {
