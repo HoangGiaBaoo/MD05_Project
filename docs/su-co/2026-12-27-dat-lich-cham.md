@@ -17,6 +17,7 @@
 | khoảng 18:50 | Truy vết, đo swap theo container, tìm ra nguyên nhân |
 | 19:08 | Bản sửa lên server |
 | 19:10 | Đo lại: lượt đầu tiên 0,36 giây |
+| 19:38 | Đo lại sau 21 phút không ai dùng: lượt đầu tiên 0,21 giây |
 
 ## Tìm nguyên nhân thế nào
 
@@ -51,11 +52,12 @@ Bật giám sát làm tổng nhu cầu bộ nhớ sát mức 6 GB của máy. Li
 
 | | Trước | Sau |
 |---|---|---|
-| Lượt đặt đầu tiên | 13,7 giây | 0,36 giây |
+| Lượt đặt đầu tiên từ khi khởi động lại | 13,7 giây | 0,36 giây |
+| Lượt đặt đầu tiên sau 21 phút rảnh | không đo | 0,21 giây |
 | Swap của ứng dụng | khoảng 900 MB | 0 |
 | Swap của phần giám sát | 75 MB | khoảng 290 MB |
 
-Cả hai lần đều là lượt đặt đầu tiên kể từ khi service khởi động lại, nên khác biệt không phải do chương trình chạy lần đầu.
+Dòng đầu so hai lượt cùng điều kiện, nên khác biệt không phải do chương trình chạy lần đầu.
 
 ## Bài học
 
